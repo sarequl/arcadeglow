@@ -1,0 +1,162 @@
+import AppKit
+import GameController
+import os
+
+/// RetroPad button ids from libretro.h.
+enum RetroButton: Int, CaseIterable, Codable, Sendable {
+    case b = 0, y, select, start, up, down, left, right, a, x, l, r, l2, r2, l3, r3
+
+    var label: String {
+        switch self {
+        case .b: "B"; case .y: "Y"; case .a: "A"; case .x: "X"
+        case .select: "Select"; case .start: "Start"
+        case .up: "Up"; case .down: "Down"; case .left: "Left"; case .right: "Right"
+        case .l: "L"; case .r: "R"; case .l2: "L2"; case .r2: "R2"; case .l3: "L3"; case .r3: "R3"
+        }
+    }
+}
+
+enum Hotkey: Sendable { case menu, saveState, loadState, fastForward(Bool), screenshot }
+
+/// Collects keyboard and game controller state into libretro-shaped data.
+/// Writers: main thread (keyboard) and the controller queue. Reader: emulation thread.
+final class InputHub: @unchecked Sendable {
+    static let shared = InputHub()
+
+    struct Snapshot {
+        var buttons = [UInt16](repeating: 0, count: 4)
+        var analog = [[Int16]](repeating: [0, 0, 0, 0], count: 4) // lx, ly, rx, ry
+    }
+
+    private var lock = os_unfair_lock()
+    private var keyboardMask: UInt16 = 0
+    private var padMask = [UInt16](repeating: 0, count: 4)
+    private var padAnalog = [[Int16]](repeating: [0, 0, 0, 0], count: 4)
+    private let queue = DispatchQueue(label: "afterglow.controllers", qos: .userInteractive)
+
+    /// Fired on the main thread.
+    var onHotkey: ((Hotkey) -> Void)?
+    var onControllersChanged: (([String]) -> Void)?
+
+    /// macOS virtual key code -> RetroPad button. Defaults mirror RetroArch's.
+    var keymap: [UInt16: RetroButton] = [
+        126: .up, 125: .down, 123: .left, 124: .right,
+        6: .b, 7: .a, 0: .y, 1: .x,   // Z X A S
+        12: .l, 13: .r, 14: .l2, 15: .r2, // Q W E R
+        36: .start, 76: .start, 51: .select, 60: .select, 56: .select,
+    ]
+
+    private init() {
+        GCController.shouldMonitorBackgroundEvents = true
+        NotificationCenter.default.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] _ in self?.rebindControllers() }
+        NotificationCenter.default.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] _ in self?.rebindControllers() }
+        GCController.startWirelessControllerDiscovery {}
+        rebindControllers()
+    }
+
+    func snapshot() -> Snapshot {
+        os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }
+        var s = Snapshot()
+        for p in 0..<4 {
+            s.buttons[p] = padMask[p] | (p == 0 ? keyboardMask : 0)
+            s.analog[p] = padAnalog[p]
+        }
+        return s
+    }
+
+    func releaseAll() {
+        os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }
+        keyboardMask = 0
+    }
+
+    // MARK: Keyboard
+
+    /// Returns true when the event was consumed.
+    func handleKey(code: UInt16, down: Bool, isRepeat: Bool) -> Bool {
+        switch code {
+        case 53 where down && !isRepeat: onHotkey?(.menu); return true      // Esc
+        case 120 where down && !isRepeat: onHotkey?(.saveState); return true // F2
+        case 118 where down && !isRepeat: onHotkey?(.loadState); return true // F4
+        case 48: if !isRepeat { onHotkey?(.fastForward(down)) }; return true  // Tab
+        default: break
+        }
+        guard let button = keymap[code] else { return false }
+        os_unfair_lock_lock(&lock)
+        if down { keyboardMask |= 1 << button.rawValue } else { keyboardMask &= ~(1 << button.rawValue) }
+        os_unfair_lock_unlock(&lock)
+        return true
+    }
+
+    /// Modifier keys arrive as flagsChanged; work out press vs release from the flags.
+    func handleFlags(code: UInt16, flags: NSEvent.ModifierFlags) -> Bool {
+        let down: Bool
+        switch code {
+        case 56, 60: down = flags.contains(.shift)
+        default: return false
+        }
+        return handleKey(code: code, down: down, isRepeat: false)
+    }
+
+    // MARK: Controllers
+
+    private func rebindControllers() {
+        let pads = GCController.controllers().filter { $0.extendedGamepad != nil || $0.microGamepad != nil }
+        os_unfair_lock_lock(&lock)
+        padMask = [0, 0, 0, 0]; padAnalog = [[Int16]](repeating: [0, 0, 0, 0], count: 4)
+        os_unfair_lock_unlock(&lock)
+        for (index, pad) in pads.prefix(4).enumerated() {
+            pad.handlerQueue = queue
+            pad.playerIndex = GCControllerPlayerIndex(rawValue: index) ?? .indexUnset
+            if let ext = pad.extendedGamepad {
+                ext.valueChangedHandler = { [weak self] gp, _ in self?.read(extended: gp, port: index) }
+            } else if let micro = pad.microGamepad {
+                micro.valueChangedHandler = { [weak self] gp, _ in self?.read(micro: gp, port: index) }
+            }
+        }
+        let names = pads.prefix(4).map { $0.vendorName ?? "Controller" }
+        onControllersChanged?(Array(names))
+    }
+
+    private static func axis(_ v: Float) -> Int16 { Int16(max(-32767, min(32767, v * 32767))) }
+
+    private func read(extended gp: GCExtendedGamepad, port: Int) {
+        var m: UInt16 = 0
+        func set(_ b: RetroButton, _ on: Bool) { if on { m |= 1 << b.rawValue } }
+        let stick = gp.leftThumbstick
+        // Nintendo-style RetroPad: B is the bottom face button.
+        set(.b, gp.buttonA.isPressed); set(.a, gp.buttonB.isPressed)
+        set(.y, gp.buttonX.isPressed); set(.x, gp.buttonY.isPressed)
+        set(.l, gp.leftShoulder.isPressed); set(.r, gp.rightShoulder.isPressed)
+        set(.l2, gp.leftTrigger.isPressed); set(.r2, gp.rightTrigger.isPressed)
+        set(.l3, gp.leftThumbstickButton?.isPressed ?? false); set(.r3, gp.rightThumbstickButton?.isPressed ?? false)
+        set(.start, gp.buttonMenu.isPressed); set(.select, gp.buttonOptions?.isPressed ?? false)
+        set(.up, gp.dpad.up.isPressed || stick.yAxis.value > 0.5)
+        set(.down, gp.dpad.down.isPressed || stick.yAxis.value < -0.5)
+        set(.left, gp.dpad.left.isPressed || stick.xAxis.value < -0.5)
+        set(.right, gp.dpad.right.isPressed || stick.xAxis.value > 0.5)
+        let analog: [Int16] = [Self.axis(stick.xAxis.value), Self.axis(-stick.yAxis.value),
+                               Self.axis(gp.rightThumbstick.xAxis.value), Self.axis(-gp.rightThumbstick.yAxis.value)]
+        let home = gp.buttonHome?.isPressed ?? false
+        let combo = (m & (1 << RetroButton.select.rawValue)) != 0 && (m & (1 << RetroButton.start.rawValue)) != 0
+
+        os_unfair_lock_lock(&lock)
+        let wasMenu = menuLatch[port]
+        menuLatch[port] = home || combo
+        padMask[port] = m; padAnalog[port] = analog
+        os_unfair_lock_unlock(&lock)
+        // Home, or Select+Start like on the R36S, opens the pause menu.
+        if (home || combo) && !wasMenu { DispatchQueue.main.async { self.onHotkey?(.menu) } }
+    }
+
+    private var menuLatch = [Bool](repeating: false, count: 4)
+
+    private func read(micro gp: GCMicroGamepad, port: Int) {
+        var m: UInt16 = 0
+        func set(_ b: RetroButton, _ on: Bool) { if on { m |= 1 << b.rawValue } }
+        set(.b, gp.buttonA.isPressed); set(.a, gp.buttonX.isPressed)
+        set(.start, gp.buttonMenu.isPressed)
+        set(.up, gp.dpad.up.isPressed); set(.down, gp.dpad.down.isPressed)
+        set(.left, gp.dpad.left.isPressed); set(.right, gp.dpad.right.isPressed)
+        os_unfair_lock_lock(&lock); padMask[port] = m; os_unfair_lock_unlock(&lock)
+    }
+}

@@ -1,0 +1,20 @@
+.build/
+dist/
+.swiftpm/
+*.xcodeproj
+xcuserdata/
+.DS_Store
+# Never commit games or BIOS dumps
+*.nes
+*.sfc
+*.smc
+*.gba
+*.gb
+*.gbc
+*.md
+!README.md
+!CONTRIBUTING.md
+*.bin
+*.cue
+*.chd
+*.iso
