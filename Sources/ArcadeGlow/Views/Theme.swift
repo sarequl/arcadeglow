@@ -164,3 +164,72 @@ struct Pill: View {
             .foregroundStyle(color)
     }
 }
+
+// MARK: - Scroll bar
+
+/// A vertical ScrollView whose scroll bar matches the app: a thin sunset-gradient
+/// knob, no grey track, fading out like macOS overlay scroll bars.
+struct GlowScrollView<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        ScrollView { content.background(GlowScrollerInstaller()) }
+    }
+}
+
+/// SwiftUI can't style scroll bars, so this finds the NSScrollView hosting the
+/// content and swaps in `GlowScroller`. It forces overlay style, so the bar also
+/// stays slim when "Show scroll bars: Always" is on or a mouse is attached.
+private struct GlowScrollerInstaller: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Marker() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    final class Marker: NSView {
+        private var observer: NSObjectProtocol?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            DispatchQueue.main.async { [weak self] in self?.install() }
+            if observer == nil {
+                // AppKit resets the style when the system scroll bar preference changes.
+                observer = NotificationCenter.default.addObserver(
+                    forName: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil, queue: .main
+                ) { [weak self] _ in self?.install() }
+            }
+        }
+
+        private func install() {
+            guard let scrollView = enclosingScrollView else { return }
+            scrollView.scrollerStyle = .overlay
+            if !(scrollView.verticalScroller is GlowScroller) {
+                let scroller = GlowScroller()
+                scroller.scrollerStyle = .overlay
+                scrollView.verticalScroller = scroller
+            }
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
+    }
+}
+
+final class GlowScroller: NSScroller {
+    override class var isCompatibleWithOverlayScrollers: Bool { true }
+
+    /// No track: the knob floats over the ambient background.
+    override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {}
+
+    override func drawKnob() {
+        let knob = rect(for: .knob)
+        guard knob.height > 0 else { return }
+        // Slim by default, a little wider while the pointer is over the bar (AppKit widens the slot).
+        let width: CGFloat = bounds.width > 12 ? 7 : 5
+        let r = NSRect(x: knob.midX - width / 2, y: knob.minY + 3, width: width, height: max(knob.height - 6, width))
+        let path = NSBezierPath(roundedRect: r, xRadius: width / 2, yRadius: width / 2)
+        NSGradient(colors: [NSColor(Theme.rose).withAlphaComponent(0.9), NSColor(Theme.violet).withAlphaComponent(0.9)])?
+            .draw(in: path, angle: 90)
+        NSColor.white.withAlphaComponent(0.18).setStroke()
+        path.lineWidth = 0.5
+        path.stroke()
+    }
+}

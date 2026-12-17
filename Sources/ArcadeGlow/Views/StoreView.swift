@@ -4,7 +4,7 @@ struct StoreView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        ScrollView {
+        GlowScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("FREE · LEGAL · ONE CLICK").font(Theme.mono(10.5, .semibold)).tracking(1.4).foregroundStyle(Theme.cyan)

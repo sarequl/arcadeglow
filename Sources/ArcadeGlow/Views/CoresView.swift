@@ -4,7 +4,7 @@ struct CoresView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        ScrollView {
+        GlowScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("LIBRETRO · NIGHTLY · \(CoreManager.arch.uppercased())").font(Theme.mono(10.5, .semibold)).tracking(1.4).foregroundStyle(Theme.cyan)

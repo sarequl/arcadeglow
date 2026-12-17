@@ -177,35 +177,59 @@ struct Sidebar: View {
         .buttonStyle(.plain)
     }
 
+    /// Utilities only. Getting games lives in the "Free Games" row above, so the
+    /// footer stays quiet: what you're playing with, add a folder, settings.
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "gamecontroller.fill")
-                    .foregroundStyle(model.controllers.isEmpty ? Theme.faint : Theme.cyan)
-                    .shadow(color: model.controllers.isEmpty ? .clear : Theme.cyan, radius: 6)
-                Text(model.controllers.first ?? "Keyboard")
-                    .font(Theme.mono(10.5)).foregroundStyle(Theme.dim).lineLimit(1)
-                if model.controllers.count > 1 { Pill(text: "+\(model.controllers.count - 1)", color: Theme.cyan) }
+        let pad = model.controllers.first
+        return HStack(spacing: 6) {
+            HStack(spacing: 7) {
+                Image(systemName: pad == nil ? "keyboard" : "gamecontroller.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(pad == nil ? Theme.dim : Theme.cyan)
+                    .shadow(color: pad == nil ? .clear : Theme.cyan.opacity(0.8), radius: 5)
+                Text(pad ?? "Keyboard")
+                    .font(Theme.mono(10.5, .medium)).foregroundStyle(Theme.dim).lineLimit(1)
+                if model.controllers.count > 1 {
+                    Text("+\(model.controllers.count - 1)").font(Theme.mono(9.5, .bold)).foregroundStyle(Theme.cyan)
+                }
             }
-            HStack {
-                Button { withAnimation(.spring(response: 0.3)) { model.selection = .store } } label: {
-                    Label("Get Games", systemImage: "gift.fill")
-                }
-                .buttonStyle(GlowButtonStyle(tint: Theme.cyan, prominent: model.selection != .store))
-                // Plain SwiftUI button on purpose: an AppKit-backed Menu here throws
-                // "needsUpdateConstraints during layout" when the window swaps to a game.
-                Button { model.chooseFolder() } label: {
-                    Image(systemName: "folder.badge.plus").foregroundStyle(Theme.dim)
-                }
+            .padding(.horizontal, 10).frame(height: 28)
+            .background(Capsule().fill(Color.white.opacity(0.045)))
+            .overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 0.5))
+            .help(pad == nil ? "Playing with the keyboard. Connect a controller any time." : "Controller connected")
+
+            Spacer(minLength: 4)
+
+            // Plain SwiftUI buttons on purpose: an AppKit-backed Menu here throws
+            // "needsUpdateConstraints during layout" when the window swaps to a game.
+            Button { model.chooseFolder() } label: { FooterIcon(systemName: "folder.badge.plus") }
                 .buttonStyle(.plain)
-                .help("Add a folder of your own ROM files")
-                Spacer()
-                SettingsLink { Image(systemName: "gearshape.fill").foregroundStyle(Theme.dim) }
-                    .buttonStyle(.plain)
-            }
+                .help("Add a folder of your own games")
+            SettingsLink { FooterIcon(systemName: "gearshape.fill") }
+                .buttonStyle(.plain)
+                .help("Settings")
         }
-        .padding(16)
+        .padding(.horizontal, 14).padding(.vertical, 12)
         .background(Rectangle().fill(Theme.stroke).frame(height: 1), alignment: .top)
+    }
+}
+
+/// A 28pt square icon button for the sidebar footer, lit on hover.
+private struct FooterIcon: View {
+    let systemName: String
+    @State private var hovering = false
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(hovering ? .white : Theme.dim)
+            .frame(width: 30, height: 28)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.white.opacity(hovering ? 0.1 : 0.045)))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Theme.stroke, lineWidth: 0.5))
+            .contentShape(Rectangle())
+            .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hovering = h } }
     }
 }
 
@@ -218,7 +242,7 @@ struct GamesPane: View {
 
     var body: some View {
         let games = model.visibleGames
-        ScrollView {
+        GlowScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 header
                 if model.selection == .home && model.search.isEmpty && !model.library.recent.isEmpty {
@@ -311,7 +335,7 @@ struct EmptyLibraryView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        ScrollView {
+        GlowScrollView {
             VStack(spacing: 26) {
                 VStack(spacing: 10) {
                     Text("Pick a game, press play").font(Theme.display(38))
