@@ -48,6 +48,24 @@ final class InputHub: @unchecked Sendable {
         36: .start, 76: .start, 51: .select, 60: .select, 56: .select,
     ]
 
+    /// Java phone games: number keys act as the keypad and arrows stay a plain
+    /// d-pad (FreeJ2ME reads the left stick as 2/4/6/8, which would double every press).
+    var phoneMode = false {
+        didSet { if phoneMode != oldValue { releaseAll() } }
+    }
+
+    /// Keyboard layout for phone games. FreeJ2ME's pad mapping: Y = fire, Select/Start =
+    /// left/right soft key, A/B = 9/7, L/R = 1/3, X = 0, L2/R2 = * and #, L3 = 5.
+    static let phoneKeymap: [UInt16: RetroButton] = [
+        126: .up, 125: .down, 123: .left, 124: .right,
+        6: .y, 36: .y, 76: .y, 49: .y,   // Z, Return, Enter, Space: fire / OK
+        12: .select, 13: .start,          // Q, W: left and right soft keys
+        51: .start,                       // Delete: back (right soft key)
+        18: .l, 19: .up, 20: .r, 21: .left, 23: .l3, 22: .right, 26: .b, 28: .down, 25: .a, 29: .x, // 1-9, 0
+        83: .l, 84: .down, 85: .r, 86: .left, 87: .l3, 88: .right, 89: .b, 91: .up, 92: .a, 82: .x, // numpad
+        67: .l2, 75: .l2, 0: .l2, 1: .r2, // numpad * and /, A = *, S = #
+    ]
+
     private init() {
         GCController.shouldMonitorBackgroundEvents = true
         NotificationCenter.default.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] _ in self?.rebindControllers() }
@@ -67,7 +85,7 @@ final class InputHub: @unchecked Sendable {
         // (N64 and PSP games mostly ignore the d-pad), IJKL the right one.
         func axis(_ neg: Bool, _ pos: Bool) -> Int16 { neg == pos ? 0 : (neg ? -32767 : 32767) }
         func bit(_ b: RetroButton) -> Bool { keyboardMask & (1 << b.rawValue) != 0 }
-        if s.analog[0][0] == 0 && s.analog[0][1] == 0 {
+        if !phoneMode && s.analog[0][0] == 0 && s.analog[0][1] == 0 {
             s.analog[0][0] = axis(bit(.left), bit(.right))
             s.analog[0][1] = axis(bit(.up), bit(.down))
         }
@@ -97,13 +115,13 @@ final class InputHub: @unchecked Sendable {
         default: break
         }
         let stickBits: [UInt16: UInt8] = [34: 1, 40: 2, 38: 4, 37: 8] // I up, K down, J left, L right
-        if let b = stickBits[code] {
+        if !phoneMode, let b = stickBits[code] {
             os_unfair_lock_lock(&lock)
             if down { keyboardRightStick |= b } else { keyboardRightStick &= ~b }
             os_unfair_lock_unlock(&lock)
             return true
         }
-        guard let button = keymap[code] else { return false }
+        guard let button = (phoneMode ? Self.phoneKeymap : keymap)[code] else { return false }
         os_unfair_lock_lock(&lock)
         if down { keyboardMask |= 1 << button.rawValue } else { keyboardMask &= ~(1 << button.rawValue) }
         os_unfair_lock_unlock(&lock)

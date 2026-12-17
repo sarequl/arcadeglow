@@ -13,7 +13,7 @@ enum DisplayFilter: Int, CaseIterable, Identifiable, Codable {
     }
     /// Handhelds look best on the LCD grid, TVs on CRT.
     static func preferred(for system: GameSystem) -> DisplayFilter {
-        ["gb", "gbc", "gba", "gamegear", "ngp", "ws"].contains(system.id) ? .lcd : .crt
+        ["gb", "gbc", "gba", "gamegear", "ngp", "ws", "j2me"].contains(system.id) ? .lcd : .crt
     }
 }
 
@@ -59,6 +59,7 @@ final class EmulatorSession {
 
     func start(corePath: URL) {
         let game = self.game
+        InputHub.shared.phoneMode = game.systemID == "j2me"
         let saveDir = Paths.saves.appendingPathComponent(game.systemID, isDirectory: true).ensured()
         let srm = saveDir.appendingPathComponent(game.baseName + ".srm")
         runner.onFPS = { [weak self] v in Task { @MainActor in self?.fps = v } }

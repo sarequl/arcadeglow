@@ -22,8 +22,13 @@ final class CoreManager {
         #endif
     }
 
+    /// Cores the buildbot doesn't carry for macOS, fetched from their own releases.
+    static let customCoreURLs: [String: URL] = [
+        "freej2me_plus": URL(string: "https://github.com/TASEmulators/freej2me-plus/releases/download/nightlies/freej2me_plus_libretro-nightly.zip")!,
+    ]
+
     static func downloadURL(for core: String) -> URL {
-        URL(string: "https://buildbot.libretro.com/nightly/apple/osx/\(arch)/latest/\(core)_libretro.dylib.zip")!
+        customCoreURLs[core] ?? URL(string: "https://buildbot.libretro.com/nightly/apple/osx/\(arch)/latest/\(core)_libretro.dylib.zip")!
     }
 
     init() { refresh() }
@@ -49,9 +54,22 @@ final class CoreManager {
     }
 
     /// Extra system files some cores can't run without, unpacked into the BIOS folder.
+    /// `folder` is what must exist afterwards; archives are .zip or .tar.gz.
     static let coreAssets: [String: (folder: String, url: URL)] = [
         "ppsspp": ("PPSSPP", URL(string: "https://buildbot.libretro.com/assets/system/PPSSPP.zip")!),
+        // FreeJ2ME-Plus runs phone games on Java; this is its own trimmed runtime
+        // (with the emulator jar inside), so nobody has to install Java.
+        "freej2me_plus": ("freej2me_plus_libretro_runtime/\(javaPlatform)/bin/java",
+                          URL(string: "https://github.com/TASEmulators/freej2me-plus/releases/download/nightlies/freej2me_plus_libretro_runtime_\(javaPlatform).tar.gz")!),
     ]
+
+    static var javaPlatform: String {
+        #if arch(arm64)
+        "macos-arm64"
+        #else
+        "macos-x64"
+        #endif
+    }
 
     private func assetsPresent(for core: String) -> Bool {
         guard let a = Self.coreAssets[core] else { return true }
@@ -80,7 +98,8 @@ final class CoreManager {
                 let assetZip = try await download(asset.url) { [weak self] p in
                     Task { @MainActor in self?.status[core] = .downloading(0.5 + p / 2) }
                 }
-                try await Task.detached { try Self.unzip(assetZip, into: Paths.system) }.value
+                let isTar = asset.url.path.hasSuffix(".tar.gz")
+                try await Task.detached { try Self.unzip(assetZip, into: Paths.system, tar: isTar) }.value
             }
             status[core] = .installed(dest)
         } catch {
@@ -97,18 +116,23 @@ final class CoreManager {
         let delegate = ProgressDelegate(progress)
         let (tmp, response) = try await URLSession.shared.download(from: url, delegate: delegate)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw URLError(.fileDoesNotExist, userInfo: [NSLocalizedDescriptionKey: "The buildbot has no \(Self.arch) build of this core."])
+            throw URLError(.fileDoesNotExist, userInfo: [NSLocalizedDescriptionKey: "No \(Self.arch) download of this core was found."])
         }
         let kept = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".zip")
         try FileManager.default.moveItem(at: tmp, to: kept)
         return kept
     }
 
-    nonisolated private static func unzip(_ zip: URL, into dir: URL) throws {
+    nonisolated private static func unzip(_ zip: URL, into dir: URL, tar: Bool = false) throws {
         defer { try? FileManager.default.removeItem(at: zip) }
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        p.arguments = ["-x", "-k", zip.path, dir.path]
+        if tar {
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+            p.arguments = ["-xzf", zip.path, "-C", dir.path]
+        } else {
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            p.arguments = ["-x", "-k", zip.path, dir.path]
+        }
         try p.run()
         p.waitUntilExit()
         guard p.terminationStatus == 0 else { throw CocoaError(.fileReadCorruptFile) }

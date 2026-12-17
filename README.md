@@ -22,7 +22,7 @@ ArcadeGlow doesn't bundle any games. Catalog games are fetched from their creato
 
 ## Supported systems
 
-NES, SNES, Nintendo 64, Game Boy, Game Boy Color, GBA, Mega Drive/Genesis, Master System, Game Gear, PC Engine, PlayStation, PSP, Neo Geo Pocket, WonderSwan, Atari 2600, and arcade (FBNeo).
+NES, SNES, Nintendo 64, Game Boy, Game Boy Color, GBA, Mega Drive/Genesis, Master System, Game Gear, PC Engine, PlayStation, PSP, Neo Geo Pocket, WonderSwan, Atari 2600, arcade (FBNeo), and Java phone games (`.jar`, via [FreeJ2ME-Plus](https://github.com/TASEmulators/freej2me-plus)).
 
 Vulkan-only cores aren't supported.
 
@@ -55,10 +55,12 @@ For quick iteration, `swift run` works too. The demo core is picked up from `.bu
 | Fast-forward | Hold Tab |
 | Save / load state | F2 / F4 |
 
+Java phone games use a phone layout instead: arrows or 2/4/6/8 move, Z, Space or Return is fire/OK, Q and W are the left and right soft keys, the number row (or numpad) is the keypad, and A/S are `*` and `#`.
+
 ## Where things live
 
 - Cores: `~/Library/Application Support/ArcadeGlow/Cores`
-- BIOS and core support files: `~/Library/Application Support/ArcadeGlow/System` (PlayStation wants `scph5501.bin` or similar; PSP's PPSSPP assets are fetched automatically)
+- BIOS and core support files: `~/Library/Application Support/ArcadeGlow/System` (PlayStation wants `scph5501.bin` or similar; PSP's PPSSPP assets and the Java runtime for phone games are fetched automatically)
 - Saves and states: `~/Library/Application Support/ArcadeGlow/Saves` and `States`
 
 ## Project layout
