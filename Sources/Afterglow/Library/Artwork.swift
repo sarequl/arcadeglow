@@ -24,8 +24,35 @@ actor ArtworkStore {
         return img
     }
 
+    /// Art for a catalog entry (store cards), cached like box art.
+    func image(for entry: CatalogGame) async -> NSImage? {
+        let key = "catalog:" + entry.id
+        if let img = memory.object(forKey: key as NSString) { return img }
+        guard let url = entry.art else { return nil }
+        let cached = Paths.artworkCache.appendingPathComponent("catalog-\(entry.id).png")
+        var img = NSImage(contentsOf: cached)
+        if img == nil, let (data, response) = try? await URLSession.shared.data(from: url),
+           (response as? HTTPURLResponse)?.statusCode == 200, let fetched = NSImage(data: data) {
+            img = Self.crop(fetched, entry.artCrop)
+            if let png = img?.tiffRepresentation.flatMap({ NSBitmapImageRep(data: $0) })?.representation(using: .png, properties: [:]) {
+                try? png.write(to: cached)
+            }
+        }
+        if let img { memory.setObject(img, forKey: key as NSString) }
+        return img
+    }
+
+    private static func crop(_ image: NSImage, _ rect: CGRect?) -> NSImage {
+        guard let rect, let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return image }
+        let w = CGFloat(cg.width), h = CGFloat(cg.height)
+        let r = CGRect(x: rect.minX * w, y: rect.minY * h, width: rect.width * w, height: rect.height * h).integral
+        guard let cut = cg.cropping(to: r) else { return image }
+        return NSImage(cgImage: cut, size: NSSize(width: cut.width, height: cut.height))
+    }
+
     private static func resolve(_ game: Game) async -> NSImage? {
         if let local = game.localArt, let img = NSImage(contentsOf: local) { return img }
+        if let entry = Catalog.entry(for: game.url) { return await ArtworkStore.shared.image(for: entry) }
         guard !game.isDemo, !game.system.thumbnailDB.isEmpty else { return nil }
 
         let cacheName = "\(game.systemID)-\(game.baseName).png".replacingOccurrences(of: "/", with: "_")

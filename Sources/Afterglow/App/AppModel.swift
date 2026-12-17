@@ -2,13 +2,14 @@ import SwiftUI
 import Observation
 
 enum SidebarItem: Hashable {
-    case home, favorites, system(String), cores
+    case store, home, favorites, system(String), cores
 }
 
 @MainActor @Observable
 final class AppModel {
     let library = Library()
     let cores = CoreManager()
+    let store: GameStore
     var selection: SidebarItem = .home
     var search = ""
     private(set) var session: EmulatorSession?
@@ -17,6 +18,7 @@ final class AppModel {
     var controllers: [String] = []
 
     init() {
+        store = GameStore(library: library, cores: cores)
         InputHub.shared.onControllersChanged = { [weak self] names in
             Task { @MainActor in self?.controllers = names }
         }
@@ -34,6 +36,13 @@ final class AppModel {
         let s = EmulatorSession(game: game, coreName: name)
         session = s
         s.start(corePath: path)
+    }
+
+    /// One click from the store: install if needed, then play.
+    func getAndPlay(_ entry: CatalogGame) async {
+        if !store.isReady(entry) { await store.install(entry) }
+        guard store.isReady(entry), let game = store.libraryGame(for: entry) else { return }
+        play(game)
     }
 
     func downloadCoreAndPlay(_ game: Game) async {
@@ -64,7 +73,7 @@ final class AppModel {
     var visibleGames: [Game] {
         let base: [Game]
         switch selection {
-        case .home, .cores: base = library.games
+        case .home, .cores, .store: base = library.games
         case .favorites: base = library.favorites
         case .system(let id): base = library.games.filter { $0.systemID == id }
         }

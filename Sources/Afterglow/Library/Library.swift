@@ -98,7 +98,7 @@ final class Library {
 
     func rescan() async {
         isScanning = true
-        let roots = folders
+        let roots = [Paths.games] + folders
         let found = await Task.detached(priority: .userInitiated) { Scanner.scan(roots) }.value
         games = found
         isScanning = false
@@ -167,9 +167,10 @@ enum Scanner {
                 let dir = url.deletingLastPathComponent()
                 if gamelists[dir] == nil { gamelists[dir] = Gamelist.load(in: dir) }
                 let entry = gamelists[dir]?[url.lastPathComponent]
-                let title = entry?.name ?? Game.cleanTitle(url.deletingPathExtension().lastPathComponent)
+                let catalog = Catalog.entry(for: url)
+                let title = catalog?.title ?? entry?.name ?? Game.cleanTitle(url.deletingPathExtension().lastPathComponent)
                 results.append(Game(url: url, systemID: system.id, title: title, fileSize: size,
-                                    localArt: entry?.image, blurb: entry?.desc))
+                                    localArt: entry?.image, blurb: catalog?.blurb ?? entry?.desc))
             }
         }
         return results.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }

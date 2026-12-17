@@ -11,6 +11,8 @@ enum Paths {
     static let saves = support.appendingPathComponent("Saves", isDirectory: true).ensured()
     static let states = support.appendingPathComponent("States", isDirectory: true).ensured()
     static let libraryFile = support.appendingPathComponent("library.json")
+    /// Games installed from the Free Games catalog, one folder per system.
+    static let games = support.appendingPathComponent("Games", isDirectory: true).ensured()
 
     static let artworkCache: URL = {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]

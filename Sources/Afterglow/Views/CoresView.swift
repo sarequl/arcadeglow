@@ -18,11 +18,11 @@ struct CoresView: View {
                         Image(systemName: "info.circle.fill").font(.system(size: 22)).foregroundStyle(Theme.ember)
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Cores are the emulators, not the games").font(.system(size: 14, weight: .semibold, design: .rounded))
-                            Text("Your library is empty. Afterglow doesn't come with games. Add a folder with ROM files you own and they show up under All Games.")
+                            Text("Your library is empty. Grab a free game and its core installs automatically, or add a folder of ROM files you own.")
                                 .font(.system(size: 12.5, design: .rounded)).foregroundStyle(Theme.dim)
                         }
                         Spacer(minLength: 8)
-                        Button { model.chooseFolder() } label: { Label("Add ROM Folder", systemImage: "folder.badge.plus") }
+                        Button { model.selection = .store } label: { Label("Get Free Games", systemImage: "gift.fill") }
                             .buttonStyle(GlowButtonStyle(tint: Theme.ember))
                     }
                     .padding(16)
@@ -77,11 +77,12 @@ struct CoreTile: View {
             Spacer(minLength: 6)
             switch status {
             case .installed:
-                Menu {
-                    Button("Reinstall") { Task { await model.cores.install(core) } }
-                    Button("Remove", role: .destructive) { model.cores.uninstall(core) }
-                } label: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    .help("Installed. Right-click to reinstall or remove.")
+                    .contextMenu {
+                        Button("Reinstall") { Task { await model.cores.install(core) } }
+                        Button("Remove", role: .destructive) { model.cores.uninstall(core) }
+                    }
             case .downloading:
                 ProgressView().controlSize(.small)
             default:

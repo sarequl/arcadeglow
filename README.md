@@ -2,13 +2,14 @@
 
 A native macOS app for playing retro games. It runs libretro cores (the same emulators RetroArch uses) built natively for Apple Silicon, inside a SwiftUI app with CRT and LCD shaders.
 
-Point it at a folder of ROMs you own and you get a library with box art, one click to play, and a pause menu with save states.
+Open it, pick a free game, click **Get**, and you're playing a few seconds later. Already have ROM files? Add their folder and they get box art and the same one-click play.
 
 ![Pause menu](docs/pause-menu.jpg)
 ![CRT filter](docs/crt.jpg)
 
 ## What it does
 
+- **Free Games**: a built-in catalog of homebrew games (Cave Story for Mega Drive, Nova the Squirrel, µCity, Starfall Salvage and more). One click downloads the game from its author's own release page, checks it against a pinned SHA-256, installs the emulator core it needs, and launches it.
 - Scans your ROM folders, sorts games by system (by folder name like `snes/`, or by file extension), and pulls box art from libretro-thumbnails. `gamelist.xml` metadata is used when present.
 - Downloads each emulator core the first time you play that system, from libretro's official nightly buildbot. If you already have RetroArch, its cores are reused.
 - Renders through Metal with four filters: Pixel (sharp bilinear), Scanlines, CRT (curvature, aperture grille, bloom) and LCD (pixel grid for handhelds).
@@ -17,7 +18,7 @@ Point it at a folder of ROMs you own and you get a library with box art, one cli
 - Any controller macOS supports works out of the box, up to four players.
 - Ships with **Glowworm**, a tiny original snake game written as a libretro core, so the app does something before you add any games.
 
-Afterglow does not include or download games.
+Afterglow doesn't bundle any games. Catalog games are fetched from their creators' release pages, and the catalog only lists original homebrew whose authors publish it for free (see `Sources/Afterglow/Library/Catalog.swift` for the rules and sources).
 
 ## Supported systems
 

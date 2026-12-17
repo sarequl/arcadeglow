@@ -26,6 +26,7 @@ struct LibraryView: View {
 
     private var accent: Color {
         if case .system(let id) = model.selection, let s = GameSystem.byID[id] { return s.color }
+        if model.selection == .store { return Theme.cyan }
         return Theme.rose
     }
 
@@ -67,8 +68,10 @@ struct LibraryView: View {
         switch model.selection {
         case .cores:
             CoresView()
+        case .store:
+            StoreView()
         default:
-            if model.library.folders.isEmpty {
+            if model.library.games.isEmpty {
                 EmptyLibraryView()
             } else {
                 GamesPane()
@@ -89,7 +92,10 @@ struct Sidebar: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    section("Library")
+                    section("Discover")
+                    row(.store, icon: "gift.fill", label: "Free Games", count: nil, color: Theme.cyan)
+
+                    section("Library").padding(.top, 14)
                     row(.home, icon: "square.grid.2x2.fill", label: "All Games", count: model.library.games.count, color: Theme.rose)
                     row(.favorites, icon: "heart.fill", label: "Favorites", count: model.library.favorites.count, color: Theme.ember)
 
@@ -100,7 +106,7 @@ struct Sidebar: View {
                         }
                     }
 
-                    section("Engine").padding(.top, 14)
+                    section("Advanced").padding(.top, 14)
                     row(.cores, icon: "cpu.fill", label: "Cores & BIOS", count: nil, color: Theme.cyan)
                 }
                 .padding(.horizontal, 10)
@@ -167,8 +173,17 @@ struct Sidebar: View {
                 if model.controllers.count > 1 { Pill(text: "+\(model.controllers.count - 1)", color: Theme.cyan) }
             }
             HStack {
-                Button { model.chooseFolder() } label: { Label("Add Folder", systemImage: "plus") }
-                    .buttonStyle(GlowButtonStyle(prominent: false))
+                Button { withAnimation(.spring(response: 0.3)) { model.selection = .store } } label: {
+                    Label("Get Games", systemImage: "gift.fill")
+                }
+                .buttonStyle(GlowButtonStyle(tint: Theme.cyan, prominent: model.selection != .store))
+                // Plain SwiftUI button on purpose: an AppKit-backed Menu here throws
+                // "needsUpdateConstraints during layout" when the window swaps to a game.
+                Button { model.chooseFolder() } label: {
+                    Image(systemName: "folder.badge.plus").foregroundStyle(Theme.dim)
+                }
+                .buttonStyle(.plain)
+                .help("Add a folder of your own ROM files")
                 Spacer()
                 SettingsLink { Image(systemName: "gearshape.fill").foregroundStyle(Theme.dim) }
                     .buttonStyle(.plain)
@@ -275,52 +290,40 @@ struct GamesPane: View {
 
 struct EmptyLibraryView: View {
     @Environment(AppModel.self) private var model
-    @State private var pulse = false
 
     var body: some View {
-        VStack(spacing: 26) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(LinearGradient(colors: [Theme.raised, Theme.panel], startPoint: .top, endPoint: .bottom))
-                    .frame(width: 150, height: 176)
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.sunset, lineWidth: 1.5))
-                    .shadow(color: Theme.rose.opacity(pulse ? 0.6 : 0.25), radius: pulse ? 40 : 18)
+        ScrollView {
+            VStack(spacing: 26) {
                 VStack(spacing: 10) {
-                    RoundedRectangle(cornerRadius: 6).fill(Theme.ink).frame(width: 104, height: 62)
-                        .overlay(Text("NO SIGNAL").font(Theme.mono(9, .bold)).tracking(2).foregroundStyle(Theme.rose.opacity(pulse ? 1 : 0.4)))
-                    HStack(spacing: 34) {
-                        Image(systemName: "dpad.fill").font(.system(size: 26))
-                        VStack(spacing: 4) { Circle().frame(width: 11); HStack(spacing: 4) { Circle().frame(width: 11); Circle().frame(width: 11) } }
+                    Text("Pick a game, press play").font(Theme.display(38))
+                    Text("These are free games made for classic consoles by indie developers.\nOne click downloads the game and everything it needs.")
+                        .multilineTextAlignment(.center).font(.system(size: 14, design: .rounded)).foregroundStyle(Theme.dim)
+                        .lineSpacing(3)
+                }
+                .padding(.top, 20)
+
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 170, maximum: 260), spacing: 18, alignment: .top), count: 3),
+                          spacing: 18) {
+                    ForEach(Catalog.games.prefix(3)) { StoreCard(entry: $0) }
+                }
+                .frame(maxWidth: 820)
+
+                HStack(spacing: 12) {
+                    Button { withAnimation(.spring(response: 0.3)) { model.selection = .store } } label: {
+                        Label("See All Free Games", systemImage: "gift.fill")
                     }
-                    .foregroundStyle(.white.opacity(0.25))
+                    .buttonStyle(GlowButtonStyle(tint: Theme.cyan))
+                    Button { model.play(.demo) } label: { Label("Try the Demo", systemImage: "sparkles") }
+                        .buttonStyle(GlowButtonStyle(prominent: false))
                 }
-            }
-            .onAppear { withAnimation(.easeInOut(duration: 1.6).repeatForever()) { pulse = true } }
 
-            VStack(spacing: 10) {
-                Text("Insert cartridge").font(Theme.display(38))
-                Text("Add a folder of ROM files you own. Afterglow sorts them by system\nand fetches box art automatically. Subfolders are scanned too.")
-                    .multilineTextAlignment(.center).font(.system(size: 14, design: .rounded)).foregroundStyle(Theme.dim)
-                    .lineSpacing(3)
-            }
-            HStack(spacing: 12) {
-                Button { model.chooseFolder() } label: { Label("Choose Folder", systemImage: "folder.fill") }
-                    .buttonStyle(GlowButtonStyle())
-                Button { model.play(.demo) } label: { Label("Try the Demo", systemImage: "sparkles") }
-                    .buttonStyle(GlowButtonStyle(prominent: false))
-            }
-            Text("or drop a folder anywhere in this window").font(Theme.mono(10.5)).foregroundStyle(Theme.faint)
-
-            HStack(spacing: 6) {
-                ForEach(GameSystem.all) { s in
-                    Text(s.shortName).font(Theme.mono(9, .bold)).foregroundStyle(s.color.opacity(0.8))
-                        .padding(.horizontal, 6).padding(.vertical, 3)
-                        .background(Capsule().strokeBorder(s.color.opacity(0.3)))
+                Button { model.chooseFolder() } label: {
+                    Text("Already have ROM files? **Add a folder**").font(.system(size: 12, design: .rounded))
                 }
+                .buttonStyle(.plain).foregroundStyle(Theme.faint)
             }
-            .padding(.top, 10)
+            .padding(40)
+            .frame(maxWidth: .infinity)
         }
-        .padding(40)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

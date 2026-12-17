@@ -37,55 +37,95 @@ struct Wordmark: View {
 }
 
 /// Backdrop: deep ink, two drifting color blooms, a synthwave horizon grid and scanlines.
-struct AmbientBackground: View {
+///
+/// Drawn by a plain AppKit view on its own timer, deliberately outside SwiftUI.
+/// A SwiftUI TimelineView here keeps the view graph permanently dirty, and on
+/// macOS 27 that sends AppKit's drag-region pass for full-size-content windows
+/// into a loop ("needing another Update Structural Regions pass") that aborts the app.
+struct AmbientBackground: NSViewRepresentable {
     var accent: Color = Theme.rose
 
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            Canvas { g, size in Self.draw(&g, size: size, t: t, accent: accent) }
-        }
-        .ignoresSafeArea()
+    func makeNSView(context: Context) -> AmbientNSView {
+        let v = AmbientNSView()
+        v.accent = NSColor(accent)
+        return v
     }
 
-    private static func draw(_ g: inout GraphicsContext, size: CGSize, t: Double, accent: Color) {
-        g.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Theme.ink))
+    func updateNSView(_ v: AmbientNSView, context: Context) {
+        let c = NSColor(accent)
+        if v.accent != c { v.accent = c; v.needsDisplay = true }
+    }
+}
 
-        // Blooms
-        let w = size.width, h = size.height
-        let b1 = CGPoint(x: w * (0.72 + 0.06 * sin(t / 9)), y: h * (0.12 + 0.05 * cos(t / 11)))
-        let b2 = CGPoint(x: w * (0.18 + 0.05 * cos(t / 13)), y: h * (0.95 + 0.03 * sin(t / 7)))
-        let g1 = Gradient(colors: [accent.opacity(0.28), .clear])
-        let g2 = Gradient(colors: [Theme.violet.opacity(0.22), .clear])
-        g.fill(Path(ellipseIn: CGRect(x: b1.x - 380, y: b1.y - 300, width: 760, height: 600)),
-               with: .radialGradient(g1, center: b1, startRadius: 0, endRadius: 380))
-        g.fill(Path(ellipseIn: CGRect(x: b2.x - 420, y: b2.y - 320, width: 840, height: 640)),
-               with: .radialGradient(g2, center: b2, startRadius: 0, endRadius: 420))
+final class AmbientNSView: NSView {
+    var accent: NSColor = NSColor(Theme.rose)
+    private var timer: Timer?
+    private let start = CACurrentMediaTime()
 
-        // Horizon grid in the bottom third
-        let horizon: CGFloat = h * 0.68
-        let vanish = CGPoint(x: w / 2, y: horizon)
-        var grid = Path()
+    override var isFlipped: Bool { true }
+    override var isOpaque: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil } // decorative only
+    override var mouseDownCanMoveWindow: Bool { true }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        timer?.invalidate()
+        guard window != nil else { return }
+        let t = Timer(timeInterval: 1 / 30, repeats: true) { [weak self] _ in self?.needsDisplay = true }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    override func removeFromSuperview() {
+        timer?.invalidate()
+        super.removeFromSuperview()
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        let t = CACurrentMediaTime() - start + 1000
+        let w = bounds.width, h = bounds.height
+        let space = CGColorSpaceCreateDeviceRGB()
+
+        ctx.setFillColor(NSColor(Theme.ink).cgColor)
+        ctx.fill(bounds)
+
+        func bloom(_ center: CGPoint, _ radius: CGFloat, _ color: NSColor) {
+            let colors = [color.cgColor, color.withAlphaComponent(0).cgColor] as CFArray
+            guard let g = CGGradient(colorsSpace: space, colors: colors, locations: [0, 1]) else { return }
+            ctx.drawRadialGradient(g, startCenter: center, startRadius: 0, endCenter: center, endRadius: radius, options: [])
+        }
+        bloom(CGPoint(x: w * (0.72 + 0.06 * sin(t / 9)), y: h * (0.12 + 0.05 * cos(t / 11))), 380, accent.withAlphaComponent(0.28))
+        bloom(CGPoint(x: w * (0.18 + 0.05 * cos(t / 13)), y: h * (0.95 + 0.03 * sin(t / 7))), 420, NSColor(Theme.violet).withAlphaComponent(0.22))
+
+        // Horizon grid in the bottom third, fading in toward the viewer.
+        let horizon = h * 0.68
+        let grid = CGMutablePath()
         for i in -14...14 {
-            let x: CGFloat = w / 2 + CGFloat(i) * w / 9
-            grid.move(to: vanish)
-            grid.addLine(to: CGPoint(x: x, y: h))
+            grid.move(to: CGPoint(x: w / 2, y: horizon))
+            grid.addLine(to: CGPoint(x: w / 2 + CGFloat(i) * w / 9, y: h))
         }
         let phase = CGFloat(t.truncatingRemainder(dividingBy: 4) / 4)
         for i in 0..<12 {
-            let p: CGFloat = (CGFloat(i) + phase) / 12
-            let y: CGFloat = horizon + (h - horizon) * p * p
-            grid.move(to: CGPoint(x: 0, y: y))
-            grid.addLine(to: CGPoint(x: w, y: y))
+            let p = (CGFloat(i) + phase) / 12
+            let y = horizon + (h - horizon) * p * p
+            grid.move(to: CGPoint(x: 0, y: y)); grid.addLine(to: CGPoint(x: w, y: y))
         }
-        let fade = Gradient(colors: [.clear, accent.opacity(0.10)])
-        g.stroke(grid, with: .linearGradient(fade, startPoint: CGPoint(x: 0, y: horizon), endPoint: CGPoint(x: 0, y: h)), lineWidth: 1)
+        ctx.saveGState()
+        ctx.addPath(grid)
+        ctx.setLineWidth(1)
+        ctx.replacePathWithStrokedPath()
+        ctx.clip()
+        let fade = [accent.withAlphaComponent(0).cgColor, accent.withAlphaComponent(0.10).cgColor] as CFArray
+        if let g = CGGradient(colorsSpace: space, colors: fade, locations: [0, 1]) {
+            ctx.drawLinearGradient(g, start: CGPoint(x: 0, y: horizon), end: CGPoint(x: 0, y: h), options: [])
+        }
+        ctx.restoreGState()
 
         // Scanlines
-        var lines = Path()
+        ctx.setFillColor(NSColor.black.withAlphaComponent(0.18).cgColor)
         var y: CGFloat = 0
-        while y < h { lines.addRect(CGRect(x: 0, y: y, width: w, height: 1)); y += 3 }
-        g.fill(lines, with: .color(.black.opacity(0.18)))
+        while y < h { ctx.fill(CGRect(x: 0, y: y, width: w, height: 1)); y += 3 }
     }
 }
 
