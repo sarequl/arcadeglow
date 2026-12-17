@@ -299,7 +299,7 @@ struct EmptyLibraryView: View {
 
             VStack(spacing: 10) {
                 Text("Insert cartridge").font(Theme.display(38))
-                Text("Add a folder of ROMs, or plug in your R36S SD card and pick its **roms** folder.\nAfterglow reads the `roms/<system>` layout and any gamelist.xml art automatically.")
+                Text("Add a folder of ROM files you own. Afterglow sorts them by system\nand fetches box art automatically. Subfolders are scanned too.")
                     .multilineTextAlignment(.center).font(.system(size: 14, design: .rounded)).foregroundStyle(Theme.dim)
                     .lineSpacing(3)
             }

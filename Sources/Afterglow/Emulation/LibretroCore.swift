@@ -10,20 +10,23 @@ enum CoreError: LocalizedError {
         case .symbol(let s): "The core is missing \(s)."
         case .api(let v): "Unsupported libretro API version \(v)."
         case .loadFailed: "The core refused to load this game. It may be a bad dump, or need a BIOS file in the System folder."
-        case .unsupportedHardwareRender: "This core needs OpenGL/Vulkan rendering, which Afterglow doesn't support yet."
+        case .unsupportedHardwareRender: "Couldn't create the OpenGL context this core needs."
         case .noRom(let m): m
         }
     }
 }
 
 // The C callbacks can't capture context, so they route through the single live core.
-nonisolated(unsafe) private var activeCore: LibretroCore?
+// Weak: the emulation thread owns the core, and quitting must actually free it
+// (unload, GL teardown) instead of waiting for the next game to replace it.
+nonisolated(unsafe) private weak var activeCore: LibretroCore?
 
 private let cbEnvironment: @convention(c) (UInt32, UnsafeMutableRawPointer?) -> Bool = { cmd, data in
     activeCore?.environment(cmd, data) ?? false
 }
 private let cbVideo: @convention(c) (UnsafeRawPointer?, UInt32, UInt32, Int) -> Void = { data, w, h, pitch in
-    guard let data, Int(bitPattern: data) != -1, let core = activeCore else { return }
+    guard let data, let core = activeCore else { return } // nil = duplicate frame
+    if Int(bitPattern: data) == -1 { core.readHardwareFrame(width: Int(w), height: Int(h)); return }
     core.frameBuffer.write(data, width: Int(w), height: Int(h), pitch: pitch)
 }
 private let cbAudioSample: @convention(c) (Int16, Int16) -> Void = { l, r in
@@ -96,6 +99,10 @@ final class LibretroCore {
     private(set) var libraryVersion = ""
     private(set) var needFullPath = false
     private var frameTimeCallback: retro_frame_time_callback?
+    /// Set when the core asked for OpenGL (N64, PSP). nil means software rendering.
+    private var hwRender: retro_hw_render_callback?
+    private var glReady = false
+    private var hwPixels: [UInt32] = []
     private var lastFrameTime: UInt64 = 0
 
     /// Core options (legacy SET_VARIABLES style): key -> chosen value.
@@ -179,9 +186,13 @@ final class LibretroCore {
     }
 
     deinit {
+        if glReady {
+            afterglow_gl_make_current()
+            hwRender?.context_destroy?()
+        }
         if loadedGame { fnUnload() }
         fnDeinit()
-        if activeCore === self { activeCore = nil }
+        if glReady { afterglow_gl_destroy() }
         dlclose(handle)
         try? FileManager.default.removeItem(at: tempCopy)
         cStrings.forEach { free($0) }
@@ -195,6 +206,7 @@ final class LibretroCore {
             guard fnLoadGame(nil) else { throw CoreError.loadFailed }
             loadedGame = true
             fnAVInfo(&avInfo)
+            try startHardwareRendering()
             return
         }
         let pathC = cString(url.path)
@@ -214,11 +226,40 @@ final class LibretroCore {
         guard ok else { throw CoreError.loadFailed }
         loadedGame = true
         fnAVInfo(&avInfo)
+        try startHardwareRendering()
         fnPortDevice?(0, UInt32(RETRO_DEVICE_JOYPAD))
         fnPortDevice?(1, UInt32(RETRO_DEVICE_JOYPAD))
     }
 
+    /// Creates the GL context after the core has loaded content and told us its
+    /// maximum resolution, then lets the core build its GL state (context_reset).
+    private func startHardwareRendering() throws {
+        guard let hw = hwRender else { return }
+        let g = avInfo.geometry
+        // Generous FBO so internal-resolution changes don't need a realloc.
+        let w = max(Int(g.max_width), 1600), h = max(Int(g.max_height), 1200)
+        let core = hw.context_type == RETRO_HW_CONTEXT_OPENGL_CORE
+        guard afterglow_gl_create(core, hw.depth, hw.stencil, UInt32(w), UInt32(h)) else {
+            throw CoreError.unsupportedHardwareRender
+        }
+        glReady = true
+        hw.context_reset?()
+    }
+
+    fileprivate func readHardwareFrame(width: Int, height: Int) {
+        guard glReady, width > 0, height > 0 else { return }
+        if hwPixels.count < width * height { hwPixels = [UInt32](repeating: 0, count: width * height) }
+        let flip = hwRender?.bottom_left_origin ?? true
+        hwPixels.withUnsafeMutableBytes { buf in
+            guard afterglow_gl_read(buf.baseAddress, UInt32(width), UInt32(height), flip) else { return }
+            frameBuffer.write(buf.baseAddress!, width: width, height: height, pitch: width * 4, as: .xrgb8888)
+        }
+    }
+
+    var usesHardwareRendering: Bool { hwRender != nil }
+
     func runFrame() {
+        if glReady { afterglow_gl_make_current() }
         if let cb = frameTimeCallback?.callback {
             let now = DispatchTime.now().uptimeNanoseconds
             let delta = lastFrameTime == 0 ? frameTimeCallback!.reference : Int64((now - lastFrameTime) / 1000)
@@ -300,7 +341,25 @@ final class LibretroCore {
             guard let raw = data?.load(as: UInt32.self), let f = FrameBuffer.Format(rawValue: raw) else { return false }
             frameBuffer.format = f; return true
         case 11, 35, 36, 44: return true // input descriptors, controller info, memory maps, serialization quirks
-        case 14: return false // SET_HW_RENDER: software only for now
+        case 14: // SET_HW_RENDER: desktop OpenGL only (macOS tops out at 4.1 core)
+            guard let cb = data?.assumingMemoryBound(to: retro_hw_render_callback.self) else { return false }
+            let type = cb.pointee.context_type
+            let major = cb.pointee.version_major, minor = cb.pointee.version_minor
+            switch type {
+            case RETRO_HW_CONTEXT_OPENGL_CORE:
+                guard major < 4 || (major == 4 && minor <= 1) else { return false }
+            case RETRO_HW_CONTEXT_OPENGL:
+                break
+            default:
+                return false // GLES and Vulkan aren't available here
+            }
+            cb.pointee.get_current_framebuffer = afterglow_gl_framebuffer
+            cb.pointee.get_proc_address = afterglow_gl_proc_address
+            hwRender = cb.pointee
+            return true
+        case 56: // GET_PREFERRED_HW_RENDER
+            data?.storeBytes(of: RETRO_HW_CONTEXT_OPENGL_CORE.rawValue, as: UInt32.self); return true
+        case 44 | exp: return true // SET_HW_SHARED_CONTEXT
         case 15: // GET_VARIABLE
             guard let v = data?.assumingMemoryBound(to: retro_variable.self), let key = v.pointee.key else { return false }
             let k = String(cString: key)

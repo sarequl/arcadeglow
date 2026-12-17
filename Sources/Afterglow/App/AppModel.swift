@@ -57,7 +57,7 @@ final class AppModel {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
         panel.prompt = "Add to Library"
-        panel.message = "Pick a ROM folder, or the roms folder on your R36S SD card."
+        panel.message = "Pick a folder with your ROM files. Subfolders are included."
         if panel.runModal() == .OK { panel.urls.forEach { library.add(folder: $0) } }
     }
 

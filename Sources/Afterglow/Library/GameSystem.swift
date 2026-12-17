@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// A console Afterglow knows how to run. The folder aliases match the
-/// `roms/<system>` layout used by ArkOS, dArkOS and ROCKNIX on R36S-style
-/// handhelds, so pointing the app at one of those SD cards just works.
+/// common `roms/<system>` folder layout, so organised collections sort themselves.
 struct GameSystem: Identifiable, Hashable, Sendable {
     let id: String
     let name: String
@@ -43,6 +42,9 @@ extension GameSystem {
         .init(id: "gba", name: "Game Boy Advance", shortName: "GBA", maker: "Nintendo", year: 2001,
               extensions: ["gba"], folderAliases: ["gba", "gameboyadvance"],
               cores: ["mgba", "vba_next", "gpsp"], thumbnailDB: "Nintendo - Game Boy Advance", hue: 0.69, aspect: nil),
+        .init(id: "n64", name: "Nintendo 64", shortName: "N64", maker: "Nintendo", year: 1996,
+              extensions: ["z64", "n64", "v64"], folderAliases: ["n64", "nintendo64"],
+              cores: ["mupen64plus_next", "parallel_n64"], thumbnailDB: "Nintendo - Nintendo 64", hue: 0.36, aspect: 4.0 / 3.0),
         .init(id: "genesis", name: "Mega Drive / Genesis", shortName: "MD", maker: "Sega", year: 1988,
               extensions: ["md", "gen", "smd", "bin"], folderAliases: ["genesis", "megadrive", "md"],
               cores: ["genesis_plus_gx", "picodrive"], thumbnailDB: "Sega - Mega Drive - Genesis", hue: 0.58, aspect: 4.0 / 3.0),
@@ -58,6 +60,9 @@ extension GameSystem {
         .init(id: "psx", name: "PlayStation", shortName: "PS1", maker: "Sony", year: 1994,
               extensions: ["cue", "chd", "pbp", "m3u"], folderAliases: ["psx", "ps1", "playstation"],
               cores: ["pcsx_rearmed"], thumbnailDB: "Sony - PlayStation", hue: 0.55, aspect: 4.0 / 3.0),
+        .init(id: "psp", name: "PlayStation Portable", shortName: "PSP", maker: "Sony", year: 2004,
+              extensions: ["iso", "cso"], folderAliases: ["psp"],
+              cores: ["ppsspp"], thumbnailDB: "Sony - PlayStation Portable", hue: 0.52, aspect: nil),
         .init(id: "ngp", name: "Neo Geo Pocket", shortName: "NGP", maker: "SNK", year: 1998,
               extensions: ["ngp", "ngc"], folderAliases: ["ngp", "ngpc"],
               cores: ["mednafen_ngp"], thumbnailDB: "SNK - Neo Geo Pocket Color", hue: 0.14, aspect: nil),
@@ -79,7 +84,7 @@ extension GameSystem {
 
     static let byID: [String: GameSystem] = Dictionary(uniqueKeysWithValues: (all + [demo]).map { ($0.id, $0) })
 
-    /// Resolve a system from the ROM's parent folder first (R36S layout), then the extension.
+    /// Resolve a system from the ROM's parent folder first (e.g. roms/snes/), then the extension.
     static func detect(url: URL) -> GameSystem? {
         let ext = url.pathExtension.lowercased()
         let parents = url.deletingLastPathComponent().pathComponents.reversed().prefix(3).map { $0.lowercased() }

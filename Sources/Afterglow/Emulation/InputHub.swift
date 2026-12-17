@@ -30,6 +30,8 @@ final class InputHub: @unchecked Sendable {
 
     private var lock = os_unfair_lock()
     private var keyboardMask: UInt16 = 0
+    /// I J K L act as the right stick (N64 C-buttons, PSP camera).
+    private var keyboardRightStick: UInt8 = 0
     private var padMask = [UInt16](repeating: 0, count: 4)
     private var padAnalog = [[Int16]](repeating: [0, 0, 0, 0], count: 4)
     private let queue = DispatchQueue(label: "afterglow.controllers", qos: .userInteractive)
@@ -61,12 +63,26 @@ final class InputHub: @unchecked Sendable {
             s.buttons[p] = padMask[p] | (p == 0 ? keyboardMask : 0)
             s.analog[p] = padAnalog[p]
         }
+        // Keyboard players get analog sticks too: arrows drive the left stick
+        // (N64 and PSP games mostly ignore the d-pad), IJKL the right one.
+        func axis(_ neg: Bool, _ pos: Bool) -> Int16 { neg == pos ? 0 : (neg ? -32767 : 32767) }
+        func bit(_ b: RetroButton) -> Bool { keyboardMask & (1 << b.rawValue) != 0 }
+        if s.analog[0][0] == 0 && s.analog[0][1] == 0 {
+            s.analog[0][0] = axis(bit(.left), bit(.right))
+            s.analog[0][1] = axis(bit(.up), bit(.down))
+        }
+        if s.analog[0][2] == 0 && s.analog[0][3] == 0 {
+            let r = keyboardRightStick
+            s.analog[0][2] = axis(r & 4 != 0, r & 8 != 0)
+            s.analog[0][3] = axis(r & 1 != 0, r & 2 != 0)
+        }
         return s
     }
 
     func releaseAll() {
         os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }
         keyboardMask = 0
+        keyboardRightStick = 0
     }
 
     // MARK: Keyboard
@@ -79,6 +95,13 @@ final class InputHub: @unchecked Sendable {
         case 118 where down && !isRepeat: onHotkey?(.loadState); return true // F4
         case 48: if !isRepeat { onHotkey?(.fastForward(down)) }; return true  // Tab
         default: break
+        }
+        let stickBits: [UInt16: UInt8] = [34: 1, 40: 2, 38: 4, 37: 8] // I up, K down, J left, L right
+        if let b = stickBits[code] {
+            os_unfair_lock_lock(&lock)
+            if down { keyboardRightStick |= b } else { keyboardRightStick &= ~b }
+            os_unfair_lock_unlock(&lock)
+            return true
         }
         guard let button = keymap[code] else { return false }
         os_unfair_lock_lock(&lock)
@@ -144,7 +167,7 @@ final class InputHub: @unchecked Sendable {
         menuLatch[port] = home || combo
         padMask[port] = m; padAnalog[port] = analog
         os_unfair_lock_unlock(&lock)
-        // Home, or Select+Start like on the R36S, opens the pause menu.
+        // Home, or Select+Start, opens the pause menu.
         if (home || combo) && !wasMenu { DispatchQueue.main.async { self.onHotkey?(.menu) } }
     }
 

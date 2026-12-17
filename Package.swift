@@ -10,7 +10,8 @@ let package = Package(
     targets: [
         .target(
             name: "CLibretro",
-            path: "Sources/CLibretro"
+            path: "Sources/CLibretro",
+            linkerSettings: [.linkedFramework("OpenGL")]
         ),
         .executableTarget(
             name: "Afterglow",

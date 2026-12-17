@@ -15,7 +15,8 @@ final class FrameBuffer: @unchecked Sendable {
     var format: Format = .rgb1555
 
     /// Called on the emulation thread from retro_video_refresh.
-    func write(_ src: UnsafeRawPointer, width w: Int, height h: Int, pitch: Int) {
+    func write(_ src: UnsafeRawPointer, width w: Int, height h: Int, pitch: Int, as override: Format? = nil) {
+        let format = override ?? self.format
         os_unfair_lock_lock(&lock)
         defer { os_unfair_lock_unlock(&lock) }
         if pixels.count < w * h { pixels = [UInt32](repeating: 0, count: w * h) }

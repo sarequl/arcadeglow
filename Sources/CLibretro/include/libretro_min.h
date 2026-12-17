@@ -94,4 +94,49 @@ typedef int16_t (*retro_input_state_t)(unsigned port, unsigned device, unsigned 
 /// Variadic log sink implemented in C (Swift cannot define C variadic functions).
 retro_log_printf_t afterglow_log_function(void);
 
+// ---- Hardware rendering (OpenGL) ----
+
+#define RETRO_HW_FRAME_BUFFER_VALID ((void*)-1)
+
+enum retro_hw_context_type {
+    RETRO_HW_CONTEXT_NONE             = 0,
+    RETRO_HW_CONTEXT_OPENGL           = 1,
+    RETRO_HW_CONTEXT_OPENGLES2        = 2,
+    RETRO_HW_CONTEXT_OPENGL_CORE      = 3,
+    RETRO_HW_CONTEXT_OPENGLES3        = 4,
+    RETRO_HW_CONTEXT_OPENGLES_VERSION = 5,
+    RETRO_HW_CONTEXT_VULKAN           = 6,
+    RETRO_HW_CONTEXT_DUMMY = INT_MAX
+};
+
+typedef void (*retro_hw_context_reset_t)(void);
+typedef uintptr_t (*retro_hw_get_current_framebuffer_t)(void);
+typedef void (*retro_proc_address_t)(void);
+typedef retro_proc_address_t (*retro_hw_get_proc_address_t)(const char *sym);
+
+struct retro_hw_render_callback {
+    enum retro_hw_context_type context_type;
+    retro_hw_context_reset_t context_reset;
+    retro_hw_get_current_framebuffer_t get_current_framebuffer;
+    retro_hw_get_proc_address_t get_proc_address;
+    bool depth;
+    bool stencil;
+    bool bottom_left_origin;
+    unsigned version_major;
+    unsigned version_minor;
+    bool cache_context;
+    retro_hw_context_reset_t context_destroy;
+    bool debug_context;
+};
+
+/// Offscreen OpenGL host (gl_host.c). All calls must happen on the emulation thread.
+/// `core_profile` asks for a 3.2+ core context (macOS gives 4.1); otherwise legacy 2.1.
+bool afterglow_gl_create(bool core_profile, bool depth, bool stencil, unsigned width, unsigned height);
+void afterglow_gl_make_current(void);
+/// Reads the top-left `width` x `height` of the FBO as BGRA, top row first.
+bool afterglow_gl_read(void *dst, unsigned width, unsigned height, bool bottom_left_origin);
+void afterglow_gl_destroy(void);
+uintptr_t afterglow_gl_framebuffer(void);
+retro_proc_address_t afterglow_gl_proc_address(const char *sym);
+
 #endif

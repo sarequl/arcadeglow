@@ -36,7 +36,7 @@ private struct GeneralSettings: View {
             }
             Section("Artwork") {
                 Toggle("Download box art from libretro-thumbnails", isOn: $fetchArtwork)
-                Text("Looks up art by ROM filename in the libretro-thumbnails project on GitHub. Art from a gamelist.xml on your SD card is always used first.")
+                Text("Looks up art by ROM filename in the libretro-thumbnails project on GitHub. Art from a gamelist.xml next to your ROMs is used first.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -67,7 +67,7 @@ private struct DisplaySettings: View {
 
 private struct ControlsSettings: View {
     private let rows: [(String, String)] = [
-        ("D-Pad", "Arrow keys"), ("B / A", "Z / X"), ("Y / X", "A / S"),
+        ("D-Pad / left stick", "Arrow keys"), ("Right stick (N64 C-buttons)", "I J K L"), ("B / A", "Z / X"), ("Y / X", "A / S"),
         ("L / R", "Q / W"), ("L2 / R2", "E / R"), ("Start", "Return"), ("Select", "Shift or Delete"),
         ("Pause menu", "Esc  ·  Home or Select+Start on a gamepad"), ("Fast-forward", "Hold Tab"),
         ("Save / Load state", "F2 / F4"), ("Fullscreen", "Double-click the game, or ⌃⌘F"),
@@ -81,7 +81,7 @@ private struct ControlsSettings: View {
                 }
             }
             Section("Gamepads") {
-                Text("Any controller macOS recognizes (Xbox, PlayStation, Switch Pro, 8BitDo, MFi) works with no setup. Up to four players; the face buttons use Nintendo-style positions like the R36S.")
+                Text("Any controller macOS recognizes (Xbox, PlayStation, Switch Pro, 8BitDo, MFi) works with no setup. Up to four players; the face buttons use Nintendo-style positions.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

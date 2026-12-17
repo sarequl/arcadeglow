@@ -9,7 +9,7 @@ struct CoresView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("LIBRETRO · NIGHTLY · \(CoreManager.arch.uppercased())").font(Theme.mono(10.5, .semibold)).tracking(1.4).foregroundStyle(Theme.cyan)
                     Text("Cores & BIOS").font(Theme.display(34))
-                    Text("Afterglow runs the same libretro cores as the R36S, built natively for your Mac. They download on first play, or grab them all here. Cores already installed for RetroArch are picked up automatically.")
+                    Text("Cores are the emulators that run your games, built natively for your Mac. They download on first play, or grab them all here. Cores already installed for RetroArch are picked up automatically.")
                         .font(.system(size: 13, design: .rounded)).foregroundStyle(Theme.dim).frame(maxWidth: 620, alignment: .leading)
                 }
 
@@ -18,7 +18,7 @@ struct CoresView: View {
                         Image(systemName: "info.circle.fill").font(.system(size: 22)).foregroundStyle(Theme.ember)
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Cores are the emulators, not the games").font(.system(size: 14, weight: .semibold, design: .rounded))
-                            Text("Your library is empty. Add a folder with your ROM files (or your R36S SD card's roms folder) and games show up under All Games.")
+                            Text("Your library is empty. Afterglow doesn't come with games. Add a folder with ROM files you own and they show up under All Games.")
                                 .font(.system(size: 12.5, design: .rounded)).foregroundStyle(Theme.dim)
                         }
                         Spacer(minLength: 8)
@@ -44,7 +44,7 @@ struct CoresView: View {
                     ForEach(GameSystem.all) { CoreTile(system: $0) }
                 }
 
-                Text("PlayStation needs a BIOS (e.g. scph5501.bin) in the BIOS folder for best compatibility. Cores that need OpenGL or Vulkan (N64, PSP, Dreamcast) aren't supported yet.")
+                Text("N64 and PSP render with OpenGL and need a reasonably modern Mac. PSP also fetches PPSSPP's font and UI files (about 10 MB) into the BIOS folder. PlayStation runs best with a BIOS (e.g. scph5501.bin) in that folder too.")
                     .font(Theme.mono(10.5)).foregroundStyle(Theme.faint).frame(maxWidth: 620, alignment: .leading)
             }
             .padding(.horizontal, 34).padding(.vertical, 40)

@@ -48,7 +48,18 @@ final class CoreManager {
         system.cores.first { path(for: $0) != nil }
     }
 
+    /// Extra system files some cores can't run without, unpacked into the BIOS folder.
+    static let coreAssets: [String: (folder: String, url: URL)] = [
+        "ppsspp": ("PPSSPP", URL(string: "https://buildbot.libretro.com/assets/system/PPSSPP.zip")!),
+    ]
+
+    private func assetsPresent(for core: String) -> Bool {
+        guard let a = Self.coreAssets[core] else { return true }
+        return FileManager.default.fileExists(atPath: Paths.system.appendingPathComponent(a.folder).path)
+    }
+
     private func locate(_ core: String) -> URL? {
+        guard assetsPresent(for: core) else { return nil }
         let file = "\(core)_libretro.dylib"
         var candidates = [Paths.cores.appendingPathComponent(file), Paths.retroArchCores.appendingPathComponent(file)]
         if let bundled = Bundle.main.resourceURL?.appendingPathComponent("Cores/\(file)") { candidates.insert(bundled, at: 0) }
@@ -65,6 +76,12 @@ final class CoreManager {
                 Task { @MainActor in self?.status[core] = .downloading(p) }
             }
             let dest = try await Task.detached { try Self.unzipCore(zip, named: core) }.value
+            if let asset = Self.coreAssets[core], !assetsPresent(for: core) {
+                let assetZip = try await download(asset.url) { [weak self] p in
+                    Task { @MainActor in self?.status[core] = .downloading(0.5 + p / 2) }
+                }
+                try await Task.detached { try Self.unzip(assetZip, into: Paths.system) }.value
+            }
             status[core] = .installed(dest)
         } catch {
             status[core] = .failed(error.localizedDescription)
@@ -85,6 +102,16 @@ final class CoreManager {
         let kept = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".zip")
         try FileManager.default.moveItem(at: tmp, to: kept)
         return kept
+    }
+
+    nonisolated private static func unzip(_ zip: URL, into dir: URL) throws {
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        p.arguments = ["-x", "-k", zip.path, dir.path]
+        try p.run()
+        p.waitUntilExit()
+        guard p.terminationStatus == 0 else { throw CocoaError(.fileReadCorruptFile) }
     }
 
     nonisolated private static func unzipCore(_ zip: URL, named core: String) throws -> URL {

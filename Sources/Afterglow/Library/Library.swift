@@ -6,7 +6,7 @@ struct Game: Identifiable, Hashable, Sendable {
     let systemID: String
     let title: String
     let fileSize: Int64
-    /// Local art from an EmulationStation gamelist.xml, if the SD card has one.
+    /// Local art from an EmulationStation gamelist.xml, if the folder has one.
     let localArt: URL?
     let blurb: String?
 
@@ -116,7 +116,7 @@ final class Library {
     }
 }
 
-/// Walks ROM folders. Understands the R36S/EmulationStation layout:
+/// Walks ROM folders. Understands the common EmulationStation layout:
 /// `roms/<system>/Game.ext` plus optional `gamelist.xml` and `images/`.
 enum Scanner {
     private static let skipDirs: Set<String> = ["images", "media", "snap", "snaps", "videos", "manuals", "boxart",
