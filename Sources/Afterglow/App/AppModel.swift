@@ -38,11 +38,29 @@ final class AppModel {
         s.start(corePath: path)
     }
 
-    /// One click from the store: install if needed, then play.
-    func getAndPlay(_ entry: CatalogGame) async {
-        if !store.isReady(entry) { await store.install(entry) }
-        guard store.isReady(entry), let game = store.libraryGame(for: entry) else { return }
+    /// Store "Get": install only. Launching straight into a game after a download
+    /// yanks people out of browsing, so we confirm and let them press Play.
+    func install(_ entry: CatalogGame) async {
+        await store.install(entry)
+        if store.isReady(entry) { announce("\(entry.title) is ready. Press Play, or find it in All Games.") }
+    }
+
+    func play(_ entry: CatalogGame) {
+        guard let game = store.libraryGame(for: entry) else { return }
         play(game)
+    }
+
+    /// Short-lived confirmation shown at the bottom of the library window.
+    private(set) var notice: String?
+    @ObservationIgnored private var noticeTask: Task<Void, Never>?
+
+    func announce(_ message: String) {
+        notice = message
+        noticeTask?.cancel()
+        noticeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3.5))
+            if !Task.isCancelled { self?.notice = nil }
+        }
     }
 
     func downloadCoreAndPlay(_ game: Game) async {

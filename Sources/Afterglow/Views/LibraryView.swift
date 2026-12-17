@@ -56,6 +56,21 @@ struct LibraryView: View {
             }
             return true
         }
+        .overlay(alignment: .bottom) {
+            if let notice = model.notice {
+                Label(notice, systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(Capsule().fill(Theme.raised))
+                    .overlay(Capsule().strokeBorder(Color.green.opacity(0.45)))
+                    .shadow(color: .black.opacity(0.4), radius: 14, y: 6)
+                    .padding(.bottom, 22)
+                    .padding(.leading, 232) // center over the content pane, not the sidebar
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .allowsHitTesting(false)
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: model.notice)
         .overlay {
             if dropping {
                 RoundedRectangle(cornerRadius: 24).strokeBorder(Theme.sunset, style: StrokeStyle(lineWidth: 3, dash: [10, 8]))
@@ -88,7 +103,7 @@ struct Sidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Wordmark(size: 19)
-                .padding(.top, 44).padding(.horizontal, 20).padding(.bottom, 26)
+                .padding(.top, 14).padding(.horizontal, 20).padding(.bottom, 26)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
@@ -198,7 +213,8 @@ struct Sidebar: View {
 
 struct GamesPane: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("cardSize") private var cardSize: Double = 168
+    @AppStorage("largeCards") private var largeCards = false
+    private var cardWidth: (min: CGFloat, max: CGFloat) { largeCards ? (220, 270) : (150, 185) }
 
     var body: some View {
         let games = model.visibleGames
@@ -212,10 +228,12 @@ struct GamesPane: View {
                             HStack(spacing: 14) {
                                 ForEach(model.library.recent.prefix(8)) { RecentCard(game: $0) }
                             }
-                            .padding(.vertical, 14).padding(.horizontal, 4)
+                            .padding(.vertical, 6)
                         }
                         .scrollIndicators(.never)
-                        .padding(.vertical, -14).padding(.horizontal, -4)
+                        // Let hover glows spill out instead of being cut into a hard rectangle.
+                        // The outer page ScrollView still clips at the pane edge.
+                        .scrollClipDisabled()
                     }
                 }
                 if games.isEmpty {
@@ -223,7 +241,7 @@ struct GamesPane: View {
                 } else {
                     VStack(alignment: .leading, spacing: 14) {
                         if model.selection == .home && model.search.isEmpty { sectionTitle("Library") }
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: cardSize, maximum: cardSize * 1.25), spacing: 22, alignment: .top)],
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: cardWidth.min, maximum: cardWidth.max), spacing: 22, alignment: .top)],
                                   alignment: .leading, spacing: 26) {
                             ForEach(games) { GameCard(game: $0) }
                         }
@@ -240,10 +258,11 @@ struct GamesPane: View {
         case .favorites: return ("Favorites", "the ones you keep coming back to", Theme.ember)
         case .system(let id):
             let s = GameSystem.byID[id]!
-            return (s.name, "\(s.maker.uppercased()) · \(s.year) · \(model.library.count(for: s)) GAMES", s.color)
+            let n = model.library.count(for: s)
+            return (s.name, "\(s.maker.uppercased()) · \(s.year) · \(n) \(n == 1 ? "GAME" : "GAMES")", s.color)
         default:
-            let n = model.library.games.count
-            return ("All Games", "\(n) GAMES · \(model.library.systemsPresent.count) SYSTEMS", Theme.rose)
+            let n = model.library.games.count, k = model.library.systemsPresent.count
+            return ("All Games", "\(n) \(n == 1 ? "GAME" : "GAMES") · \(k) \(k == 1 ? "SYSTEM" : "SYSTEMS")", Theme.rose)
         }
     }
 
@@ -268,7 +287,7 @@ struct GamesPane: View {
             .padding(.horizontal, 12).padding(.vertical, 8)
             .background(Capsule().fill(Color.white.opacity(0.06)))
             .overlay(Capsule().strokeBorder(Theme.stroke))
-            Slider(value: $cardSize, in: 130...240).frame(width: 90).controlSize(.mini).tint(color)
+            CardSizeToggle(large: $largeCards, tint: color)
         }
     }
 
@@ -325,5 +344,37 @@ struct EmptyLibraryView: View {
             .padding(40)
             .frame(maxWidth: .infinity)
         }
+    }
+}
+
+/// Small / large card size, as two labelled icon buttons. Replaces an unlabelled
+/// slider that nobody could tell the purpose of.
+struct CardSizeToggle: View {
+    @Binding var large: Bool
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: 2) {
+            option(false, icon: "square.grid.3x3.fill", help: "Smaller cards")
+            option(true, icon: "square.grid.2x2.fill", help: "Larger cards")
+        }
+        .padding(3)
+        .background(Capsule().fill(Color.white.opacity(0.06)))
+        .overlay(Capsule().strokeBorder(Theme.stroke))
+    }
+
+    private func option(_ value: Bool, icon: String, help: String) -> some View {
+        let selected = large == value
+        return Button { withAnimation(.spring(response: 0.3)) { large = value } } label: {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 30, height: 26)
+                .foregroundStyle(selected ? .white : Theme.dim)
+                .background(Capsule().fill(selected ? tint.opacity(0.85) : .clear))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
     }
 }

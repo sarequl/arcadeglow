@@ -122,9 +122,9 @@ struct StoreCard: View {
         .background(Theme.panel.opacity(0.9))
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(hover ? sys.color.opacity(0.7) : Theme.stroke))
-        .shadow(color: hover ? sys.color.opacity(0.3) : .black.opacity(0.3), radius: hover ? 20 : 8, y: 6)
-        .scaleEffect(hover ? 1.02 : 1)
-        .animation(.spring(response: 0.28, dampingFraction: 0.75), value: hover)
+        .shadow(color: hover ? sys.color.opacity(0.3) : .black.opacity(0.3), radius: hover ? 16 : 8, y: hover ? 8 : 4)
+        .offset(y: hover ? -4 : 0)
+        .animation(.spring(response: 0.25, dampingFraction: 0.8), value: hover)
         .onHover { hover = $0 }
     }
 }
@@ -132,13 +132,18 @@ struct StoreCard: View {
 struct SourceLink: View {
     let entry: CatalogGame
     var body: some View {
-        Link(destination: entry.homepage) {
+        // A Button, not a Link: SwiftUI's Link uses a styled-text responder whose hit
+        // area changes on every layout pass, and with a full-size-content window that
+        // drives AppKit's drag-region update into a loop that aborts the app.
+        Button { NSWorkspace.shared.open(entry.homepage) } label: {
             HStack(spacing: 4) {
                 Text(entry.license).font(Theme.mono(9.5, .semibold)).lineLimit(1)
                 Image(systemName: "arrow.up.right").font(.system(size: 8, weight: .bold))
             }
             .foregroundStyle(Theme.faint)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .help("Source and license on GitHub")
     }
 }
@@ -153,8 +158,8 @@ struct StoreButton: View {
         let tint = entry.system.color
         switch model.store.state(of: entry) {
         case .available:
-            Button { Task { await model.getAndPlay(entry) } } label: {
-                Label(large ? "Get & Play" : "Get", systemImage: "arrow.down.circle.fill").lineLimit(1).fixedSize()
+            Button { Task { await model.install(entry) } } label: {
+                Label("Get", systemImage: "arrow.down.circle.fill").lineLimit(1).fixedSize()
             }
             .buttonStyle(GlowButtonStyle(tint: tint))
         case .working(let phase, let progress):
@@ -172,13 +177,13 @@ struct StoreButton: View {
             .background(Capsule().fill(tint.opacity(0.15)))
             .overlay(Capsule().strokeBorder(tint.opacity(0.4)))
         case .installed:
-            Button { Task { await model.getAndPlay(entry) } } label: { Label("Play", systemImage: "play.fill") }
+            Button { model.play(entry) } label: { Label("Play", systemImage: "play.fill") }
                 .buttonStyle(GlowButtonStyle(tint: tint))
                 .contextMenu {
                     Button("Remove Game", role: .destructive) { Task { await model.store.uninstall(entry) } }
                 }
         case .failed(let message):
-            Button { Task { await model.getAndPlay(entry) } } label: { Label("Retry", systemImage: "exclamationmark.arrow.circlepath") }
+            Button { Task { await model.install(entry) } } label: { Label("Retry", systemImage: "exclamationmark.arrow.circlepath") }
                 .buttonStyle(GlowButtonStyle(tint: Theme.ember))
                 .help(message)
         }

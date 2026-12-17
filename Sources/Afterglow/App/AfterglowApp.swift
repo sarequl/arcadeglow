@@ -9,11 +9,15 @@ struct AfterglowApp: App {
         WindowGroup("Afterglow", id: "main") {
             RootView()
                 .environment(model)
+                .background(WindowConfigurator())
                 .frame(minWidth: 900, minHeight: 600)
                 .preferredColorScheme(.dark)
         }
-        .windowStyle(.hiddenTitleBar)
-        .windowToolbarStyle(.unified(showsTitle: false))
+        // A normal title bar made transparent, NOT .hiddenTitleBar. With content under
+        // the title bar, AppKit recomputes drag regions from SwiftUI's hit-test tree
+        // every display cycle, and on macOS 27 that loops until it throws
+        // "needing another Update Structural Regions pass" and aborts the app.
+        .windowStyle(.titleBar)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Add ROM Folder…") { model.chooseFolder() }.keyboardShortcut("o")
@@ -46,4 +50,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
+
+/// Makes the standard title bar blend into the app: transparent, no title, ink
+/// background. Content stays below the title bar (no full-size content view).
+struct WindowConfigurator: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { ConfiguringView() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class ConfiguringView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let w = window else { return }
+            w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
+            w.styleMask.remove(.fullSizeContentView)
+            w.backgroundColor = NSColor(Theme.panel)
+            w.isMovableByWindowBackground = false
+        }
+    }
 }

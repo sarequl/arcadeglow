@@ -6,20 +6,22 @@ struct ArtworkView: View {
     @State private var loaded = false
 
     var body: some View {
-        ZStack {
-            GeneratedArt(game: game)
-            if let image {
-                ZStack {
-                    Image(nsImage: image).resizable().scaledToFill().blur(radius: 24).opacity(0.55)
-                    Image(nsImage: image).resizable().interpolation(.medium).scaledToFit()
-                        .shadow(color: .black.opacity(0.5), radius: 8, y: 4)
-                        .padding(6)
+        // The cover fills the card edge to edge (cropping wide screenshots a little)
+        // rather than letterboxing over a blurred backdrop, which read as gray bands.
+        // Sizing comes from Color.clear so a fill image can never grow the card.
+        Color.clear
+            .overlay { GeneratedArt(game: game) }
+            .overlay {
+                if let image {
+                    Image(nsImage: image).resizable()
+                        // Small images are pixel art: keep the pixels crisp.
+                        .interpolation(image.size.width < 400 ? .none : .medium)
+                        .scaledToFill()
+                        .transition(.opacity)
                 }
-                .background(Theme.ink)
-                .transition(.opacity)
             }
-        }
-        .task(id: game.id) {
+            .clipped()
+            .task(id: game.id) {
             let img = await ArtworkStore.shared.image(for: game)
             withAnimation(.easeOut(duration: 0.25)) { image = img }
         }
@@ -79,16 +81,24 @@ struct GameCard: View {
                 ArtworkView(game: game)
                     .aspectRatio(0.78, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay {
+                        // Dim the art a touch so the play button reads on bright covers.
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(.black.opacity(hover ? 0.28 : 0))
+                    }
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(hover ? sys.color.opacity(0.9) : Theme.stroke, lineWidth: hover ? 1.5 : 1))
+                        .strokeBorder(hover ? sys.color : Theme.stroke, lineWidth: hover ? 2 : 1))
                     .overlay {
                         Image(systemName: "play.fill")
-                            .font(.system(size: 20, weight: .bold))
+                            .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(.white)
-                            .frame(width: 50, height: 50)
-                            .background(Circle().fill(sys.color).shadow(color: sys.color, radius: 16))
+                            .offset(x: 1)
+                            .frame(width: 44, height: 44)
+                            .background(Circle().fill(sys.color))
+                            .overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1))
+                            .shadow(color: .black.opacity(0.45), radius: 8, y: 3)
                             .opacity(hover ? 1 : 0)
-                            .scaleEffect(hover ? 1 : 0.7)
+                            .scaleEffect(hover ? 1 : 0.85)
                     }
                 if model.library.isFavorite(game) {
                     Image(systemName: "heart.fill").font(.system(size: 11, weight: .bold))
@@ -97,7 +107,7 @@ struct GameCard: View {
                         .padding(8)
                 }
             }
-            .shadow(color: hover ? sys.color.opacity(0.45) : .black.opacity(0.35), radius: hover ? 22 : 8, y: hover ? 10 : 4)
+            .shadow(color: hover ? sys.color.opacity(0.35) : .black.opacity(0.35), radius: hover ? 16 : 8, y: hover ? 8 : 4)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(game.title).font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1)
@@ -105,8 +115,9 @@ struct GameCard: View {
             }
             .padding(.horizontal, 2)
         }
-        .scaleEffect(hover ? 1.035 : 1)
-        .animation(.spring(response: 0.28, dampingFraction: 0.7), value: hover)
+        // Lift instead of scale: scaling made the first column overlap the page margin.
+        .offset(y: hover ? -4 : 0)
+        .animation(.spring(response: 0.25, dampingFraction: 0.8), value: hover)
         .onHover { hover = $0 }
         .contentShape(Rectangle())
         .onTapGesture { model.play(game) }
@@ -151,9 +162,9 @@ struct RecentCard: View {
                 .fill(LinearGradient(colors: [sys.deepColor.opacity(hover ? 0.9 : 0.55), Theme.panel], startPoint: .topLeading, endPoint: .bottomTrailing))
         }
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(hover ? sys.color.opacity(0.7) : Theme.stroke))
-        .shadow(color: hover ? sys.color.opacity(0.35) : .clear, radius: 20, y: 8)
-        .scaleEffect(hover ? 1.02 : 1)
-        .animation(.spring(response: 0.3, dampingFraction: 0.75), value: hover)
+        .shadow(color: hover ? sys.color.opacity(0.3) : .black.opacity(0.25), radius: hover ? 14 : 6, y: hover ? 6 : 3)
+        .offset(y: hover ? -3 : 0)
+        .animation(.spring(response: 0.25, dampingFraction: 0.8), value: hover)
         .onHover { hover = $0 }
         .contentShape(Rectangle())
         .onTapGesture { model.play(game) }
