@@ -9,12 +9,17 @@ struct Game: Identifiable, Hashable, Sendable {
     /// Local art from an EmulationStation gamelist.xml, if the folder has one.
     let localArt: URL?
     let blurb: String?
+    /// For zipped ROMs: the file inside without its extension ("10-Yard Fight (Japan)").
+    /// Download sites rename zips to slugs, but the inner name is usually the clean one.
+    var romName: String? = nil
 
     var id: String { url.path }
     var system: GameSystem { GameSystem.byID[systemID] ?? GameSystem.all[0] }
     var isDemo: Bool { systemID == GameSystem.demo.id }
     /// Filename without extension; libretro-thumbnails keys off this.
     var baseName: String { url.deletingPathExtension().lastPathComponent }
+    /// The best name to look up box art by.
+    var artName: String { romName ?? baseName }
 
     static let demo = Game(url: URL(fileURLWithPath: "/arcadeglow/demo"), systemID: GameSystem.demo.id,
                            title: "Glowworm", fileSize: 0, localArt: nil,
@@ -25,7 +30,24 @@ struct Game: Identifiable, Hashable, Sendable {
         var t = name
         while let r = t.range(of: #"\s*[\(\[][^\)\]]*[\)\]]"#, options: .regularExpression) { t.removeSubrange(r) }
         t = t.replacingOccurrences(of: "_", with: " ").trimmingCharacters(in: .whitespaces)
+        if !t.contains(" "), t.contains("-"), t == t.lowercased() { t = deslug(t) }
         return t.isEmpty ? name : t
+    }
+
+    /// "castlevania-ii-belmont-s-revenge-usa-europe" -> "Castlevania II Belmont's Revenge"
+    static func deslug(_ slug: String) -> String {
+        var words = slug.split(separator: "-").map(String.init)
+        let tags: Set<String> = ["usa", "europe", "japan", "world", "asia", "korea", "brazil", "france", "germany", "spain",
+                                 "italy", "en", "fr", "de", "es", "it", "ja", "rev", "a", "b", "1", "2", "proto", "beta", "unl"]
+        // Drop trailing region / language / revision tags, but keep at least two words.
+        while words.count > 2, let last = words.last, tags.contains(last) { words.removeLast() }
+        var out: [String] = []
+        for w in words {
+            if w == "s", !out.isEmpty { out[out.count - 1] += "'s"; continue }
+            let roman = w.allSatisfy { "ivx".contains($0) } && w.count <= 4
+            out.append(roman ? w.uppercased() : w.prefix(1).uppercased() + w.dropFirst())
+        }
+        return out.joined(separator: " ")
     }
 }
 
@@ -161,16 +183,23 @@ enum Scanner {
             for (url, size) in candidates {
                 let path = url.standardizedFileURL.path
                 guard !cueReferenced.contains(path), !seen.contains(path) else { continue }
-                guard let system = GameSystem.detect(url: url) else { continue }
+                let archiveExt = url.pathExtension.lowercased()
+                let zipContents = archiveExt == "zip" ? ZipPeek.names(in: url)
+                    : archiveExt == "7z" ? ZipPeek.sevenZipNames(in: url) : []
+                guard let system = GameSystem.detect(url: url, zipContents: zipContents) else { continue }
+                // One console ROM inside the zip: its name is the real title.
+                let roms = zipContents.filter { system.extensions.contains(($0 as NSString).pathExtension.lowercased()) }
+                let romName = system.id == "arcade" || roms.count != 1 ? nil
+                    : ((roms[0] as NSString).lastPathComponent as NSString).deletingPathExtension
                 seen.insert(path)
 
                 let dir = url.deletingLastPathComponent()
                 if gamelists[dir] == nil { gamelists[dir] = Gamelist.load(in: dir) }
                 let entry = gamelists[dir]?[url.lastPathComponent]
                 let catalog = Catalog.entry(for: url)
-                let title = catalog?.title ?? entry?.name ?? Game.cleanTitle(url.deletingPathExtension().lastPathComponent)
+                let title = catalog?.title ?? entry?.name ?? Game.cleanTitle(romName ?? url.deletingPathExtension().lastPathComponent)
                 results.append(Game(url: url, systemID: system.id, title: title, fileSize: size,
-                                    localArt: entry?.image, blurb: catalog?.blurb ?? entry?.desc))
+                                    localArt: entry?.image, blurb: catalog?.blurb ?? entry?.desc, romName: romName))
             }
         }
         return results.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }

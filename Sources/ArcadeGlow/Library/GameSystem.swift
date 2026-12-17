@@ -88,19 +88,38 @@ extension GameSystem {
     static let byID: [String: GameSystem] = Dictionary(uniqueKeysWithValues: (all + [demo]).map { ($0.id, $0) })
 
     /// Resolve a system from the ROM's parent folder first (e.g. roms/snes/), then the extension.
-    static func detect(url: URL) -> GameSystem? {
+    /// `zipContents` are the file names inside a .zip or .7z, when there is one.
+    static func detect(url: URL, zipContents: [String] = []) -> GameSystem? {
         let ext = url.pathExtension.lowercased()
-        let parents = url.deletingLastPathComponent().pathComponents.reversed().prefix(3).map { $0.lowercased() }
+        let parents = url.deletingLastPathComponent().pathComponents.reversed().prefix(3).map(folderKey)
         for folder in parents {
-            if let sys = all.first(where: { $0.folderAliases.contains(folder) }) {
+            if let sys = all.first(where: { $0.folderAliases.contains { folderKey($0) == folder } }) {
                 // Folder match wins, as long as the file looks like a game at all.
-                if sys.extensions.contains(ext) || ext == "zip" { return sys }
+                if sys.extensions.contains(ext) || ext == "zip" || ext == "7z" { return sys }
             }
         }
-        // ".bin" and ".zip" are too ambiguous without folder context, except as below.
-        if ext == "zip" { return byID["arcade"] }
+        // ".bin" and ".zip" are too ambiguous without folder context. A zip holding a
+        // console ROM ("Tetris (World).gb") belongs to that console; anything else
+        // (a bag of chip dumps like "cdu_21a.6f") is an arcade set.
+        if ext == "zip" || ext == "7z" {
+            for name in zipContents {
+                let inner = (name as NSString).pathExtension.lowercased()
+                guard inner != "bin", inner != "zip" else { continue }
+                if let sys = all.first(where: { $0.id != "arcade" && $0.extensions.contains(inner) }) { return sys }
+            }
+            return byID["arcade"]
+        }
         if ext == "bin" { return byID["genesis"] }
         return all.first { $0.extensions.contains(ext) }
+    }
+
+    /// "GameBoy Color-Games", "snes_roms", "N64 ROMs" -> "gameboycolor", "snes", "n64",
+    /// so the many ways people name ROM folders still sort into the right system.
+    static func folderKey(_ name: String) -> String {
+        var words = name.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        let filler: Set<String> = ["games", "game", "roms", "rom", "collection", "set", "files"]
+        while words.count > 1, let last = words.last, filler.contains(last) { words.removeLast() }
+        return words.joined()
     }
 
     static let allExtensions: Set<String> = Set(all.flatMap(\.extensions))

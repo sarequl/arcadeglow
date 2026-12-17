@@ -59,6 +59,7 @@ final class EmulatorSession {
 
     func start(corePath: URL) {
         let game = self.game
+        let coreName = self.coreName
         InputHub.shared.phoneMode = game.systemID == "j2me"
         let saveDir = Paths.saves.appendingPathComponent(game.systemID, isDirectory: true).ensured()
         let srm = saveDir.appendingPathComponent(game.baseName + ".srm")
@@ -69,7 +70,7 @@ final class EmulatorSession {
         runner.start(
             make: {
                 let core = try LibretroCore(path: corePath, systemDirectory: Paths.system, saveDirectory: saveDir, frameBuffer: fb)
-                let content = game.isDemo ? nil : try ContentPreparer.prepare(game)
+                let content = game.isDemo ? nil : try ContentPreparer.prepare(game, coreName: coreName)
                 try core.loadGame(at: content)
                 if let data = try? Data(contentsOf: srm) { core.writeSaveRAM(data) }
                 return core
@@ -169,18 +170,29 @@ final class EmulatorSession {
 
 /// Unpacks zipped console ROMs so cores that can't read zips still work.
 enum ContentPreparer {
-    static func prepare(_ game: Game) throws -> URL {
+    static func prepare(_ game: Game, coreName: String) throws -> URL {
         let ext = game.url.pathExtension.lowercased()
-        guard ext == "zip", game.systemID != "arcade" else { return game.url }
+        if game.systemID == "arcade", ext == "zip", coreName.hasPrefix("fbneo") {
+            return try ArcadeSets.stage(game.url)
+        }
+        guard ext == "zip" || ext == "7z", game.systemID != "arcade" else { return game.url }
         let out = FileManager.default.temporaryDirectory.appendingPathComponent("arcadeglow-content/\(UUID().uuidString)", isDirectory: true).ensured()
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        p.arguments = ["-x", "-k", game.url.path, out.path]
+        if ext == "7z" {
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/tar") // bsdtar reads 7z
+            p.arguments = ["-xf", game.url.path, "-C", out.path]
+        } else {
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            p.arguments = ["-x", "-k", game.url.path, out.path]
+        }
         try p.run()
         p.waitUntilExit()
-        let files = FileManager.default.enumerator(at: out, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
-        let wanted = Set(game.system.extensions)
-        guard let rom = files.first(where: { wanted.contains($0.pathExtension.lowercased()) }) ?? files.first(where: { !$0.hasDirectoryPath }) else {
+        guard p.terminationStatus == 0 else { throw CoreError.noRom("Couldn't unpack \(game.url.lastPathComponent).") }
+        let files = (FileManager.default.enumerator(at: out, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? [])
+            .filter { !$0.hasDirectoryPath }
+        // Pick by the system's own preference order, so a PS1 set opens its .cue, not a track .bin.
+        let ranked = game.system.extensions.lazy.compactMap { e in files.first { $0.pathExtension.lowercased() == e } }
+        guard let rom = ranked.first ?? files.first else {
             throw CoreError.noRom("That zip doesn't contain a \(game.system.shortName) ROM.")
         }
         return rom
