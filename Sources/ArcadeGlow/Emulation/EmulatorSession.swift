@@ -171,7 +171,7 @@ enum ContentPreparer {
     static func prepare(_ game: Game) throws -> URL {
         let ext = game.url.pathExtension.lowercased()
         guard ext == "zip", game.systemID != "arcade" else { return game.url }
-        let out = FileManager.default.temporaryDirectory.appendingPathComponent("afterglow-content/\(UUID().uuidString)", isDirectory: true).ensured()
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("arcadeglow-content/\(UUID().uuidString)", isDirectory: true).ensured()
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
         p.arguments = ["-x", "-k", game.url.path, out.path]
@@ -215,7 +215,7 @@ final class EmuRunner: @unchecked Sendable {
 
     func start(make: @escaping () throws -> LibretroCore, saveRAM: URL, ready: @escaping (Result<ReadyInfo, Error>) -> Void) {
         let t = Thread { [self] in self.run(make: make, saveRAM: saveRAM, ready: ready) }
-        t.name = "Afterglow Emulation"
+        t.name = "ArcadeGlow Emulation"
         t.qualityOfService = .userInteractive
         t.stackSize = 16 << 20 // some cores recurse deeply
         thread = t

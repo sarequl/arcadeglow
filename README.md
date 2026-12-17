@@ -1,4 +1,4 @@
-# Afterglow
+# ArcadeGlow
 
 A native macOS app for playing retro games. It runs libretro cores (the same emulators RetroArch uses) built natively for Apple Silicon, inside a SwiftUI app with CRT and LCD shaders.
 
@@ -18,7 +18,7 @@ Open it, pick a free game, click **Get**, and you're playing a few seconds later
 - Any controller macOS supports works out of the box, up to four players.
 - Ships with **Glowworm**, a tiny original snake game written as a libretro core, so the app does something before you add any games.
 
-Afterglow doesn't bundle any games. Catalog games are fetched from their creators' release pages, and the catalog only lists original homebrew whose authors publish it for free (see `Sources/Afterglow/Library/Catalog.swift` for the rules and sources).
+ArcadeGlow doesn't bundle any games. Catalog games are fetched from their creators' release pages, and the catalog only lists original homebrew whose authors publish it for free (see `Sources/ArcadeGlow/Library/Catalog.swift` for the rules and sources).
 
 ## Supported systems
 
@@ -35,7 +35,7 @@ You only need the Xcode Command Line Tools (no full Xcode).
 ```
 
 ```bash
-open dist/Afterglow.app
+open dist/ArcadeGlow.app
 ```
 
 For quick iteration, `swift run` works too. The demo core is picked up from `.build/cores`.
@@ -57,15 +57,15 @@ For quick iteration, `swift run` works too. The demo core is picked up from `.bu
 
 ## Where things live
 
-- Cores: `~/Library/Application Support/Afterglow/Cores`
-- BIOS and core support files: `~/Library/Application Support/Afterglow/System` (PlayStation wants `scph5501.bin` or similar; PSP's PPSSPP assets are fetched automatically)
-- Saves and states: `~/Library/Application Support/Afterglow/Saves` and `States`
+- Cores: `~/Library/Application Support/ArcadeGlow/Cores`
+- BIOS and core support files: `~/Library/Application Support/ArcadeGlow/System` (PlayStation wants `scph5501.bin` or similar; PSP's PPSSPP assets are fetched automatically)
+- Saves and states: `~/Library/Application Support/ArcadeGlow/Saves` and `States`
 
 ## Project layout
 
 ```
 Sources/CLibretro        minimal libretro header, log shim, offscreen OpenGL host
-Sources/Afterglow
+Sources/ArcadeGlow
   Emulation/             core loader (dlopen), emulation thread, audio, input
   Render/                Metal renderer and shaders
   Library/               systems table, ROM scanner, core downloader, box art
@@ -77,6 +77,6 @@ scripts/                 app bundling and icon rendering
 
 ## Legal
 
-Afterglow contains no games, BIOS files or copyrighted assets. Bring your own legally obtained ROMs. Cores are downloaded from libretro and keep their own licenses (several are non-commercial or GPL); Afterglow doesn't bundle them, except Glowworm, which is part of this repo.
+ArcadeGlow contains no games, BIOS files or copyrighted assets. Bring your own legally obtained ROMs. Cores are downloaded from libretro and keep their own licenses (several are non-commercial or GPL); ArcadeGlow doesn't bundle them, except Glowworm, which is part of this repo.
 
-Afterglow itself is MIT licensed.
+ArcadeGlow itself is MIT licensed.

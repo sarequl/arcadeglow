@@ -1,12 +1,17 @@
 import SwiftUI
 
 @main
-struct AfterglowApp: App {
+struct ArcadeGlowApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var model = AppModel()
+    @State private var model: AppModel
+
+    init() {
+        LegacyMigration.migrateDefaults()
+        _model = State(initialValue: AppModel())
+    }
 
     var body: some Scene {
-        WindowGroup("Afterglow", id: "main") {
+        WindowGroup("ArcadeGlow", id: "main") {
             RootView()
                 .environment(model)
                 .background(WindowConfigurator())

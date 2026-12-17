@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "Afterglow",
+    name: "ArcadeGlow",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "Afterglow", targets: ["Afterglow"])
+        .executable(name: "ArcadeGlow", targets: ["ArcadeGlow"])
     ],
     targets: [
         .target(
@@ -14,9 +14,9 @@ let package = Package(
             linkerSettings: [.linkedFramework("OpenGL")]
         ),
         .executableTarget(
-            name: "Afterglow",
+            name: "ArcadeGlow",
             dependencies: ["CLibretro"],
-            path: "Sources/Afterglow",
+            path: "Sources/ArcadeGlow",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
     ]

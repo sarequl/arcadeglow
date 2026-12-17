@@ -112,7 +112,7 @@ struct CoreDownloadSheet: View {
                 .shadow(color: sys.color.opacity(0.6), radius: 18)
             VStack(spacing: 6) {
                 Text("Get the \(sys.shortName) core?").font(Theme.display(22))
-                Text("\(game.title) runs on **\(sys.defaultCore)**. Afterglow will download it once from libretro's official buildbot (a few MB) and keep it for every \(sys.shortName) game.")
+                Text("\(game.title) runs on **\(sys.defaultCore)**. ArcadeGlow will download it once from libretro's official buildbot (a few MB) and keep it for every \(sys.shortName) game.")
                     .multilineTextAlignment(.center).font(.system(size: 13, design: .rounded)).foregroundStyle(Theme.dim)
                 Text(CoreManager.downloadURL(for: sys.defaultCore).host() ?? "").font(Theme.mono(10)).foregroundStyle(Theme.faint)
             }

@@ -16,9 +16,9 @@ struct Game: Identifiable, Hashable, Sendable {
     /// Filename without extension; libretro-thumbnails keys off this.
     var baseName: String { url.deletingPathExtension().lastPathComponent }
 
-    static let demo = Game(url: URL(fileURLWithPath: "/afterglow/demo"), systemID: GameSystem.demo.id,
+    static let demo = Game(url: URL(fileURLWithPath: "/arcadeglow/demo"), systemID: GameSystem.demo.id,
                            title: "Glowworm", fileSize: 0, localArt: nil,
-                           blurb: "A tiny neon snake game built into Afterglow, so you can test controls with zero ROMs.")
+                           blurb: "A tiny neon snake game built into ArcadeGlow, so you can test controls with zero ROMs.")
 
     /// "Super Thing (USA) (Rev 1) [!]" -> "Super Thing"
     static func cleanTitle(_ name: String) -> String {

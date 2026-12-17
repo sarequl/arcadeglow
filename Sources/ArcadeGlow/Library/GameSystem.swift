@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A console Afterglow knows how to run. The folder aliases match the
+/// A console ArcadeGlow knows how to run. The folder aliases match the
 /// common `roms/<system>` folder layout, so organised collections sort themselves.
 struct GameSystem: Identifiable, Hashable, Sendable {
     let id: String
@@ -78,8 +78,8 @@ extension GameSystem {
     ]
 
     /// The built-in demo game. Not part of `all`, so it never matches ROM folders.
-    static let demo = GameSystem(id: "demo", name: "Afterglow Demo", shortName: "DEMO", maker: "Afterglow", year: 2026,
-                                 extensions: [], folderAliases: [], cores: ["afterglow_demo"], thumbnailDB: "",
+    static let demo = GameSystem(id: "demo", name: "ArcadeGlow Demo", shortName: "DEMO", maker: "ArcadeGlow", year: 2026,
+                                 extensions: [], folderAliases: [], cores: ["arcadeglow_demo"], thumbnailDB: "",
                                  hue: 0.9, aspect: nil)
 
     static let byID: [String: GameSystem] = Dictionary(uniqueKeysWithValues: (all + [demo]).map { ($0.id, $0) })

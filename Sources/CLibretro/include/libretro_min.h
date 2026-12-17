@@ -1,8 +1,8 @@
 // A minimal subset of the libretro API (https://www.libretro.com), enough for
 // a software-rendered frontend. The full header lives in libretro-common and is
-// MIT licensed. We only declare what Afterglow actually talks to.
-#ifndef AFTERGLOW_LIBRETRO_MIN_H
-#define AFTERGLOW_LIBRETRO_MIN_H
+// MIT licensed. We only declare what ArcadeGlow actually talks to.
+#ifndef ARCADEGLOW_LIBRETRO_MIN_H
+#define ARCADEGLOW_LIBRETRO_MIN_H
 
 #include <stdint.h>
 #include <stddef.h>
@@ -92,7 +92,7 @@ typedef void    (*retro_input_poll_t)(void);
 typedef int16_t (*retro_input_state_t)(unsigned port, unsigned device, unsigned index, unsigned id);
 
 /// Variadic log sink implemented in C (Swift cannot define C variadic functions).
-retro_log_printf_t afterglow_log_function(void);
+retro_log_printf_t arcadeglow_log_function(void);
 
 // ---- Hardware rendering (OpenGL) ----
 
@@ -131,12 +131,12 @@ struct retro_hw_render_callback {
 
 /// Offscreen OpenGL host (gl_host.c). All calls must happen on the emulation thread.
 /// `core_profile` asks for a 3.2+ core context (macOS gives 4.1); otherwise legacy 2.1.
-bool afterglow_gl_create(bool core_profile, bool depth, bool stencil, unsigned width, unsigned height);
-void afterglow_gl_make_current(void);
+bool arcadeglow_gl_create(bool core_profile, bool depth, bool stencil, unsigned width, unsigned height);
+void arcadeglow_gl_make_current(void);
 /// Reads the top-left `width` x `height` of the FBO as BGRA, top row first.
-bool afterglow_gl_read(void *dst, unsigned width, unsigned height, bool bottom_left_origin);
-void afterglow_gl_destroy(void);
-uintptr_t afterglow_gl_framebuffer(void);
-retro_proc_address_t afterglow_gl_proc_address(const char *sym);
+bool arcadeglow_gl_read(void *dst, unsigned width, unsigned height, bool bottom_left_origin);
+void arcadeglow_gl_destroy(void);
+uintptr_t arcadeglow_gl_framebuffer(void);
+retro_proc_address_t arcadeglow_gl_proc_address(const char *sym);
 
 #endif

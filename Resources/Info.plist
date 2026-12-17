@@ -2,11 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>Afterglow</string>
-    <key>CFBundleDisplayName</key><string>Afterglow</string>
-    <key>CFBundleIdentifier</key><string>dev.afterglow.Afterglow</string>
-    <key>CFBundleExecutable</key><string>Afterglow</string>
-    <key>CFBundleIconFile</key><string>Afterglow</string>
+    <key>CFBundleName</key><string>ArcadeGlow</string>
+    <key>CFBundleDisplayName</key><string>ArcadeGlow</string>
+    <key>CFBundleIdentifier</key><string>dev.arcadeglow.ArcadeGlow</string>
+    <key>CFBundleExecutable</key><string>ArcadeGlow</string>
+    <key>CFBundleIconFile</key><string>ArcadeGlow</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>__VERSION__</string>
     <key>CFBundleVersion</key><string>__VERSION__</string>
@@ -20,6 +20,6 @@
         <dict><key>ProfileName</key><string>ExtendedGamepad</string></dict>
         <dict><key>ProfileName</key><string>MicroGamepad</string></dict>
     </array>
-    <key>NSHumanReadableCopyright</key><string>Afterglow is MIT licensed. Cores are licensed by their authors.</string>
+    <key>NSHumanReadableCopyright</key><string>ArcadeGlow is MIT licensed. Cores are licensed by their authors.</string>
 </dict>
 </plist>

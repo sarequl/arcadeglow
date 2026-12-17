@@ -34,7 +34,7 @@ final class InputHub: @unchecked Sendable {
     private var keyboardRightStick: UInt8 = 0
     private var padMask = [UInt16](repeating: 0, count: 4)
     private var padAnalog = [[Int16]](repeating: [0, 0, 0, 0], count: 4)
-    private let queue = DispatchQueue(label: "afterglow.controllers", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "arcadeglow.controllers", qos: .userInteractive)
 
     /// Fired on the main thread.
     var onHotkey: ((Hotkey) -> Void)?

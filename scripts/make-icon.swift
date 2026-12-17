@@ -1,8 +1,8 @@
-// Renders the Afterglow app icon (a striped synthwave sun over a horizon grid)
+// Renders the ArcadeGlow app icon (a striped synthwave sun over a horizon grid)
 // into an .iconset folder. Usage: swift scripts/make-icon.swift <out.iconset>
 import AppKit
 
-let out = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "Afterglow.iconset")
+let out = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "ArcadeGlow.iconset")
 try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
 func render(_ px: Int) -> Data {

@@ -27,7 +27,7 @@ enum Theme {
 struct Wordmark: View {
     var size: CGFloat = 22
     private var text: Text {
-        Text("AFTERGLOW").font(Theme.display(size, .black)).tracking(size * 0.12)
+        Text("ARCADEGLOW").font(Theme.display(size, .black)).tracking(size * 0.12)
     }
 
     var body: some View {

@@ -128,7 +128,7 @@ final class LibretroCore {
         self.saveDirectory = saveDirectory
 
         // Load a private copy so every session gets fresh static state.
-        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("afterglow-cores", isDirectory: true)
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("arcadeglow-cores", isDirectory: true)
         try? FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
         tempCopy = tmpDir.appendingPathComponent("\(UUID().uuidString)-\(path.lastPathComponent)")
         try FileManager.default.copyItem(at: path, to: tempCopy)
@@ -187,12 +187,12 @@ final class LibretroCore {
 
     deinit {
         if glReady {
-            afterglow_gl_make_current()
+            arcadeglow_gl_make_current()
             hwRender?.context_destroy?()
         }
         if loadedGame { fnUnload() }
         fnDeinit()
-        if glReady { afterglow_gl_destroy() }
+        if glReady { arcadeglow_gl_destroy() }
         dlclose(handle)
         try? FileManager.default.removeItem(at: tempCopy)
         cStrings.forEach { free($0) }
@@ -239,7 +239,7 @@ final class LibretroCore {
         // Generous FBO so internal-resolution changes don't need a realloc.
         let w = max(Int(g.max_width), 1600), h = max(Int(g.max_height), 1200)
         let core = hw.context_type == RETRO_HW_CONTEXT_OPENGL_CORE
-        guard afterglow_gl_create(core, hw.depth, hw.stencil, UInt32(w), UInt32(h)) else {
+        guard arcadeglow_gl_create(core, hw.depth, hw.stencil, UInt32(w), UInt32(h)) else {
             throw CoreError.unsupportedHardwareRender
         }
         glReady = true
@@ -251,7 +251,7 @@ final class LibretroCore {
         if hwPixels.count < width * height { hwPixels = [UInt32](repeating: 0, count: width * height) }
         let flip = hwRender?.bottom_left_origin ?? true
         hwPixels.withUnsafeMutableBytes { buf in
-            guard afterglow_gl_read(buf.baseAddress, UInt32(width), UInt32(height), flip) else { return }
+            guard arcadeglow_gl_read(buf.baseAddress, UInt32(width), UInt32(height), flip) else { return }
             frameBuffer.write(buf.baseAddress!, width: width, height: height, pitch: width * 4, as: .xrgb8888)
         }
     }
@@ -259,7 +259,7 @@ final class LibretroCore {
     var usesHardwareRendering: Bool { hwRender != nil }
 
     func runFrame() {
-        if glReady { afterglow_gl_make_current() }
+        if glReady { arcadeglow_gl_make_current() }
         if let cb = frameTimeCallback?.callback {
             let now = DispatchTime.now().uptimeNanoseconds
             let delta = lastFrameTime == 0 ? frameTimeCallback!.reference : Int64((now - lastFrameTime) / 1000)
@@ -353,8 +353,8 @@ final class LibretroCore {
             default:
                 return false // GLES and Vulkan aren't available here
             }
-            cb.pointee.get_current_framebuffer = afterglow_gl_framebuffer
-            cb.pointee.get_proc_address = afterglow_gl_proc_address
+            cb.pointee.get_current_framebuffer = arcadeglow_gl_framebuffer
+            cb.pointee.get_proc_address = arcadeglow_gl_proc_address
             hwRender = cb.pointee
             return true
         case 56: // GET_PREFERRED_HW_RENDER
@@ -385,7 +385,7 @@ final class LibretroCore {
         case 21: // SET_FRAME_TIME_CALLBACK
             frameTimeCallback = data?.assumingMemoryBound(to: retro_frame_time_callback.self).pointee; return true
         case 27: // GET_LOG_INTERFACE
-            data?.assumingMemoryBound(to: retro_log_callback.self).pointee.log = afterglow_log_function(); return true
+            data?.assumingMemoryBound(to: retro_log_callback.self).pointee.log = arcadeglow_log_function(); return true
         case 32: // SET_SYSTEM_AV_INFO
             if let info = data?.assumingMemoryBound(to: retro_system_av_info.self).pointee { avInfo = info; onAVInfoChanged?() }
             return true

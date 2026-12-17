@@ -91,7 +91,7 @@ final class AudioOutput {
         source = node
         engine.attach(node)
         engine.connect(node, to: engine.mainMixerNode, format: fmt)
-        do { try engine.start() } catch { NSLog("Afterglow audio failed to start: \(error)") }
+        do { try engine.start() } catch { NSLog("ArcadeGlow audio failed to start: \(error)") }
     }
 
     var volume: Float {

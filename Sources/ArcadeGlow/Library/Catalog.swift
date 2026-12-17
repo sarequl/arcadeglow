@@ -1,6 +1,6 @@
 import Foundation
 
-/// A free homebrew game Afterglow can install in one click. Every entry is
+/// A free homebrew game ArcadeGlow can install in one click. Every entry is
 /// downloaded from its author's own release page and checked against a pinned
 /// SHA-256, so a changed or tampered file is rejected rather than run.
 ///

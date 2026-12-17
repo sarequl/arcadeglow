@@ -2,7 +2,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 
-static void afterglow_log(enum retro_log_level level, const char *fmt, ...) {
+static void arcadeglow_log(enum retro_log_level level, const char *fmt, ...) {
 #ifndef DEBUG
     if (level < RETRO_LOG_WARN) return;
 #endif
@@ -15,6 +15,6 @@ static void afterglow_log(enum retro_log_level level, const char *fmt, ...) {
     va_end(args);
 }
 
-retro_log_printf_t afterglow_log_function(void) {
-    return afterglow_log;
+retro_log_printf_t arcadeglow_log_function(void) {
+    return arcadeglow_log;
 }

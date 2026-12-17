@@ -20,7 +20,7 @@ static void *gl_lib;
 static uint8_t *scratch;
 static size_t scratch_size;
 
-bool afterglow_gl_create(bool core_profile, bool depth, bool stencil, unsigned width, unsigned height) {
+bool arcadeglow_gl_create(bool core_profile, bool depth, bool stencil, unsigned width, unsigned height) {
     CGLPixelFormatAttribute attrs[] = {
         kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute)(core_profile ? kCGLOGLPVersion_3_2_Core : kCGLOGLPVersion_Legacy),
         kCGLPFAAccelerated,
@@ -34,12 +34,12 @@ bool afterglow_gl_create(bool core_profile, bool depth, bool stencil, unsigned w
     CGLPixelFormatObj pf = NULL;
     GLint count = 0;
     if (CGLChoosePixelFormat(attrs, &pf, &count) != kCGLNoError || !pf) {
-        fprintf(stderr, "[afterglow:gl] no pixel format\n");
+        fprintf(stderr, "[arcadeglow:gl] no pixel format\n");
         return false;
     }
     CGLError err = CGLCreateContext(pf, NULL, &ctx);
     CGLDestroyPixelFormat(pf);
-    if (err != kCGLNoError) { fprintf(stderr, "[afterglow:gl] context failed: %d\n", err); return false; }
+    if (err != kCGLNoError) { fprintf(stderr, "[arcadeglow:gl] context failed: %d\n", err); return false; }
     CGLSetCurrentContext(ctx);
 
     if (!gl_lib) gl_lib = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY | RTLD_LOCAL);
@@ -69,26 +69,26 @@ bool afterglow_gl_create(bool core_profile, bool depth, bool stencil, unsigned w
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     if (status != GL_FRAMEBUFFER_COMPLETE) {
-        fprintf(stderr, "[afterglow:gl] framebuffer incomplete: 0x%x\n", status);
-        afterglow_gl_destroy();
+        fprintf(stderr, "[arcadeglow:gl] framebuffer incomplete: 0x%x\n", status);
+        arcadeglow_gl_destroy();
         return false;
     }
-    fprintf(stderr, "[afterglow:gl] %s, %ux%u FBO\n", (const char *)glGetString(GL_VERSION), fb_width, fb_height);
+    fprintf(stderr, "[arcadeglow:gl] %s, %ux%u FBO\n", (const char *)glGetString(GL_VERSION), fb_width, fb_height);
     return true;
 }
 
-void afterglow_gl_make_current(void) {
+void arcadeglow_gl_make_current(void) {
     if (ctx) CGLSetCurrentContext(ctx);
 }
 
-uintptr_t afterglow_gl_framebuffer(void) { return fbo; }
+uintptr_t arcadeglow_gl_framebuffer(void) { return fbo; }
 
-retro_proc_address_t afterglow_gl_proc_address(const char *sym) {
+retro_proc_address_t arcadeglow_gl_proc_address(const char *sym) {
     if (!gl_lib || !sym) return NULL;
     return (retro_proc_address_t)dlsym(gl_lib, sym);
 }
 
-bool afterglow_gl_read(void *dst, unsigned width, unsigned height, bool bottom_left_origin) {
+bool arcadeglow_gl_read(void *dst, unsigned width, unsigned height, bool bottom_left_origin) {
     if (!ctx || !width || !height) return false;
     if (width > fb_width) width = fb_width;
     if (height > fb_height) height = fb_height;
@@ -113,7 +113,7 @@ bool afterglow_gl_read(void *dst, unsigned width, unsigned height, bool bottom_l
     return true;
 }
 
-void afterglow_gl_destroy(void) {
+void arcadeglow_gl_destroy(void) {
     if (!ctx) return;
     CGLSetCurrentContext(ctx);
     if (depth_rb) glDeleteRenderbuffers(1, &depth_rb);

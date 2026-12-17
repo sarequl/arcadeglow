@@ -1,4 +1,4 @@
-// OpenGL test core: exercises Afterglow's hardware-render path (the one N64 and
+// OpenGL test core: exercises ArcadeGlow's hardware-render path (the one N64 and
 // PSP cores use). Draws a red bar along the TOP edge, a green bar along the LEFT
 // edge and a spinning triangle in the middle, so orientation bugs are obvious.
 // Build: clang -O2 -dynamiclib -framework OpenGL -o gltest_libretro.dylib gltest.c

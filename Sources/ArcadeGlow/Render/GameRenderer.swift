@@ -37,7 +37,7 @@ final class GameRenderer: NSObject, MTKViewDelegate {
             desc.colorAttachments[0].pixelFormat = view.colorPixelFormat
             pipeline = try device.makeRenderPipelineState(descriptor: desc)
         } catch {
-            NSLog("Afterglow shader error: \(error)")
+            NSLog("ArcadeGlow shader error: \(error)")
             return nil
         }
         let s = MTLSamplerDescriptor()

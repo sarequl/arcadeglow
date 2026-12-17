@@ -1,7 +1,7 @@
 // Glowworm: a tiny neon snake game written as a libretro core.
-// It ships inside Afterglow as the built-in demo and doubles as an end-to-end
+// It ships inside ArcadeGlow as the built-in demo and doubles as an end-to-end
 // test of the frontend: video (XRGB8888), audio, input and save states.
-// Build: clang -O2 -dynamiclib -o afterglow_demo_libretro.dylib glowworm.c
+// Build: clang -O2 -dynamiclib -o arcadeglow_demo_libretro.dylib glowworm.c
 
 #include <stdint.h>
 #include <stdbool.h>
