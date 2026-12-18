@@ -24,7 +24,7 @@ ArcadeGlow doesn't bundle any games. Catalog games are fetched from their creato
 
 ## Supported systems
 
-NES, SNES, Nintendo 64, Game Boy, Game Boy Color, GBA, Mega Drive/Genesis, Master System, Game Gear, PC Engine, PlayStation, PSP, Neo Geo Pocket, WonderSwan, Atari 2600, arcade (FBNeo), and Java phone games (`.jar`, via [FreeJ2ME-Plus](https://github.com/TASEmulators/freej2me-plus)).
+NES, SNES, Nintendo 64, Game Boy, Game Boy Color, GBA, Mega Drive/Genesis, Master System, Game Gear, PC Engine, PlayStation, PSP, Neo Geo Pocket, WonderSwan, Atari 2600, arcade (FBNeo), and Java phone games (`.jar`).
 
 Vulkan-only cores aren't supported.
 
@@ -85,6 +85,6 @@ scripts/                 app bundling and icon rendering
 
 ## Legal
 
-ArcadeGlow contains no games, BIOS files or copyrighted assets. Bring your own legally obtained ROMs. Cores are downloaded from libretro and keep their own licenses (several are non-commercial or GPL); ArcadeGlow doesn't bundle them, except Glowworm, which is part of this repo.
+ArcadeGlow contains no games, BIOS files or copyrighted assets. Bring your own legally obtained ROMs. Cores are downloaded from libretro (the Java phone core from the FreeJ2ME-Plus project) and keep their own licenses (several are non-commercial or GPL); ArcadeGlow doesn't bundle them, except Glowworm, which is part of this repo.
 
 ArcadeGlow itself is MIT licensed.
