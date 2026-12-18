@@ -59,7 +59,7 @@ Every keyboard key below can be changed in **Settings → Controls**: click a bi
 | Fast-forward | Hold Tab |
 | Save / load state | F2 / F4 |
 
-Gamepads work with no setup. Face buttons follow Nintendo positions by default (the bottom button is B); turn on **Match printed button labels** in the same pane if you'd rather Xbox A act as A.
+Up to four players: the keyboard and each controller can be set to P1–P4 (or off) under **Players** in the same pane, and the choice is remembered per controller. Press a button on a pad and its row lights up, so two identical pads are easy to tell apart. Gamepads work with no setup. Face buttons follow Nintendo positions by default (the bottom button is B); turn on **Match printed button labels** in the same pane if you'd rather Xbox A act as A.
 
 Java phone games use a phone layout instead: arrows or 2/4/6/8 move, Z, Space or Return is fire/OK, Q and W are the left and right soft keys, the number row (or numpad) is the keypad, and A/S are `*` and `#`.
 

@@ -29,14 +29,22 @@ struct Game: Identifiable, Hashable, Sendable {
     static func cleanTitle(_ name: String) -> String {
         var t = name
         while let r = t.range(of: #"\s*[\(\[][^\)\]]*[\)\]]"#, options: .regularExpression) { t.removeSubrange(r) }
-        t = t.replacingOccurrences(of: "_", with: " ").trimmingCharacters(in: .whitespaces)
-        if !t.contains(" "), t.contains("-"), t == t.lowercased() { t = deslug(t) }
+        t = t.trimmingCharacters(in: .whitespaces)
+        // All-lowercase download names: "castlevania-ii-usa", "prince_of_persia_240x320_186822".
+        if !t.contains(" "), t.contains("-") || t.contains("_"), t == t.lowercased() {
+            t = deslug(t.replacingOccurrences(of: "_", with: "-"))
+        }
+        t = t.replacingOccurrences(of: "_", with: " ")
         return t.isEmpty ? name : t
     }
 
     /// "castlevania-ii-belmont-s-revenge-usa-europe" -> "Castlevania II Belmont's Revenge"
     static func deslug(_ slug: String) -> String {
-        var words = slug.split(separator: "-").map(String.init)
+        // Phone game sites tack on the screen size and a download id.
+        var words = slug.split(separator: "-").map(String.init).filter {
+            $0.range(of: #"^\d{2,4}x\d{2,4}$"#, options: .regularExpression) == nil
+        }
+        while words.count > 2, let last = words.last, last.count >= 4, last.allSatisfy(\.isNumber) { words.removeLast() }
         let tags: Set<String> = ["usa", "europe", "japan", "world", "asia", "korea", "brazil", "france", "germany", "spain",
                                  "italy", "en", "fr", "de", "es", "it", "ja", "rev", "a", "b", "1", "2", "proto", "beta", "unl"]
         // Drop trailing region / language / revision tags, but keep at least two words.
@@ -45,7 +53,11 @@ struct Game: Identifiable, Hashable, Sendable {
         for w in words {
             if w == "s", !out.isEmpty { out[out.count - 1] += "'s"; continue }
             let roman = w.allSatisfy { "ivx".contains($0) } && w.count <= 4
-            out.append(roman ? w.uppercased() : w.prefix(1).uppercased() + w.dropFirst())
+            let small: Set<String> = ["of", "the", "and", "a", "an", "in", "on", "to", "for", "vs"]
+            if !out.isEmpty, small.contains(w) { out.append(w); continue }
+            // Short leftovers are usually abbreviations: "sa", "dx", "3d".
+            let abbreviation = !out.isEmpty && w.count <= 2 && w.contains(where: \.isLetter)
+            out.append(roman || abbreviation ? w.uppercased() : w.prefix(1).uppercased() + w.dropFirst())
         }
         return out.joined(separator: " ")
     }
@@ -62,8 +74,12 @@ struct GameMeta: Codable, Sendable {
 final class Library {
     private(set) var games: [Game] = []
     private(set) var isScanning = false
-    var folders: [URL] = [] { didSet { saveFolders() } }
+    var folders: [URL] = [] { didSet { saveFolders(); watchFolders() } }
     private(set) var meta: [String: GameMeta] = [:]
+    @ObservationIgnored private var watcher: FolderWatcher?
+    /// A change arrived mid-scan; scan once more when this one ends.
+    @ObservationIgnored private var rescanQueued = false
+    @ObservationIgnored private var scanTask: Task<Void, Never>?
 
     private let foldersKey = "libraryFolders"
 
@@ -73,6 +89,12 @@ final class Library {
            let decoded = try? JSONDecoder().decode([String: GameMeta].self, from: data) {
             meta = decoded
         }
+        watcher = FolderWatcher { [weak self] in Task { await self?.rescan() } }
+        watchFolders()
+    }
+
+    private func watchFolders() {
+        watcher?.watch([Paths.games] + folders)
     }
 
     // MARK: Queries
@@ -118,12 +140,26 @@ final class Library {
         Task { await rescan() }
     }
 
+    /// Overlapping calls fold into the running scan, which goes round once more;
+    /// every caller returns only after a scan that started after its call.
     func rescan() async {
-        isScanning = true
-        let roots = [Paths.games] + folders
-        let found = await Task.detached(priority: .userInitiated) { Scanner.scan(roots) }.value
-        games = found
-        isScanning = false
+        if let scanTask {
+            rescanQueued = true
+            await scanTask.value
+            return
+        }
+        let task = Task { @MainActor in
+            isScanning = true
+            repeat {
+                rescanQueued = false
+                let roots = [Paths.games] + folders
+                games = await Task.detached(priority: .userInitiated) { Scanner.scan(roots) }.value
+            } while rescanQueued
+            isScanning = false
+            scanTask = nil
+        }
+        scanTask = task
+        await task.value
     }
 
     private func saveFolders() {

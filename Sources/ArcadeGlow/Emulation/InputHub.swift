@@ -18,6 +18,23 @@ enum RetroButton: Int, CaseIterable, Codable, Sendable {
 
 enum Hotkey: Sendable { case menu, saveState, loadState, fastForward(Bool), screenshot }
 
+/// The keyboard or one connected controller, and the player it drives.
+struct InputDevice: Identifiable, Equatable, Sendable {
+    static let keyboardID = "keyboard"
+    let id: String
+    let name: String
+    /// 0-3 for players 1-4, nil when switched off.
+    var port: Int?
+    var isKeyboard: Bool { id == Self.keyboardID }
+}
+
+extension Notification.Name {
+    /// Posted on the main thread with the new `[InputDevice]` as `object`.
+    static let inputDevicesChanged = Notification.Name("ArcadeGlowInputDevicesChanged")
+    /// Posted on the main thread with the device id as `object` when a controller button goes down.
+    static let inputDeviceActivity = Notification.Name("ArcadeGlowInputDeviceActivity")
+}
+
 /// Collects keyboard and game controller state into libretro-shaped data.
 /// Writers: main thread (keyboard) and the controller queue. Reader: emulation thread.
 final class InputHub: @unchecked Sendable {
@@ -32,8 +49,15 @@ final class InputHub: @unchecked Sendable {
     private var keyboardMask: UInt16 = 0
     /// I J K L act as the right stick (N64 C-buttons, PSP camera).
     private var keyboardRightStick: UInt8 = 0
-    private var padMask = [UInt16](repeating: 0, count: 4)
-    private var padAnalog = [[Int16]](repeating: [0, 0, 0, 0], count: 4)
+    /// Per connected controller ("slot"), routed to a player port by `slotPort`.
+    private static let maxPads = 8
+    private var padMask = [UInt16](repeating: 0, count: maxPads)
+    private var padAnalog = [[Int16]](repeating: [0, 0, 0, 0], count: maxPads)
+    private var slotPort = [Int?](repeating: nil, count: maxPads)
+    private var slotID = [String](repeating: "", count: maxPads)
+    private var keyboardPort: Int? = 0
+    private(set) var devices: [InputDevice] = []
+    private static let assignmentKey = "playerAssignment"
     private let queue = DispatchQueue(label: "arcadeglow.controllers", qos: .userInteractive)
 
     /// Fired on the main thread.
@@ -91,22 +115,25 @@ final class InputHub: @unchecked Sendable {
     func snapshot() -> Snapshot {
         os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }
         var s = Snapshot()
-        for p in 0..<4 {
-            s.buttons[p] = padMask[p] | (p == 0 ? keyboardMask : 0)
-            s.analog[p] = padAnalog[p]
+        for slot in 0..<Self.maxPads {
+            guard let p = slotPort[slot] else { continue }
+            s.buttons[p] |= padMask[slot]
+            if s.analog[p] == [0, 0, 0, 0] { s.analog[p] = padAnalog[slot] }
         }
+        guard let k = keyboardPort else { return s }
+        s.buttons[k] |= keyboardMask
         // Keyboard players get analog sticks too: arrows drive the left stick
         // (N64 and PSP games mostly ignore the d-pad), IJKL the right one.
         func axis(_ neg: Bool, _ pos: Bool) -> Int16 { neg == pos ? 0 : (neg ? -32767 : 32767) }
         func bit(_ b: RetroButton) -> Bool { keyboardMask & (1 << b.rawValue) != 0 }
-        if !phoneMode && s.analog[0][0] == 0 && s.analog[0][1] == 0 {
-            s.analog[0][0] = axis(bit(.left), bit(.right))
-            s.analog[0][1] = axis(bit(.up), bit(.down))
+        if !phoneMode && s.analog[k][0] == 0 && s.analog[k][1] == 0 {
+            s.analog[k][0] = axis(bit(.left), bit(.right))
+            s.analog[k][1] = axis(bit(.up), bit(.down))
         }
-        if s.analog[0][2] == 0 && s.analog[0][3] == 0 {
+        if s.analog[k][2] == 0 && s.analog[k][3] == 0 {
             let r = keyboardRightStick
-            s.analog[0][2] = axis(r & 4 != 0, r & 8 != 0)
-            s.analog[0][3] = axis(r & 1 != 0, r & 2 != 0)
+            s.analog[k][2] = axis(r & 4 != 0, r & 8 != 0)
+            s.analog[k][3] = axis(r & 1 != 0, r & 2 != 0)
         }
         return s
     }
@@ -164,26 +191,76 @@ final class InputHub: @unchecked Sendable {
     // MARK: Controllers
 
     private func rebindControllers() {
-        let pads = GCController.controllers().filter { $0.extendedGamepad != nil || $0.microGamepad != nil }
+        let pads = Array(GCController.controllers().filter { $0.extendedGamepad != nil || $0.microGamepad != nil }.prefix(Self.maxPads))
+        // Identical pads share a vendor name, so number repeats ("Xbox Wireless Controller #2").
+        var seen: [String: Int] = [:]
+        let ids: [String] = pads.map { pad in
+            let name = pad.vendorName ?? "Controller"
+            seen[name, default: 0] += 1
+            return seen[name]! == 1 ? name : "\(name) #\(seen[name]!)"
+        }
+        let saved = Self.savedAssignment()
         os_unfair_lock_lock(&lock)
-        padMask = [0, 0, 0, 0]; padAnalog = [[Int16]](repeating: [0, 0, 0, 0], count: 4)
+        padMask = [UInt16](repeating: 0, count: Self.maxPads)
+        padAnalog = [[Int16]](repeating: [0, 0, 0, 0], count: Self.maxPads)
+        menuLatch = [Bool](repeating: false, count: Self.maxPads)
+        slotPort = [Int?](repeating: nil, count: Self.maxPads)
+        slotID = [String](repeating: "", count: Self.maxPads)
+        keyboardPort = Self.port(from: saved[InputDevice.keyboardID], fallback: 0)
+        for (slot, id) in ids.enumerated() {
+            // New pads take players in connect order, the way they always have.
+            slotPort[slot] = Self.port(from: saved[id], fallback: min(slot, 3))
+            slotID[slot] = id
+        }
+        var list = [InputDevice(id: InputDevice.keyboardID, name: "Keyboard", port: keyboardPort)]
+        for (slot, id) in ids.enumerated() { list.append(InputDevice(id: id, name: id, port: slotPort[slot])) }
+        devices = list
         os_unfair_lock_unlock(&lock)
-        for (index, pad) in pads.prefix(4).enumerated() {
+
+        for (slot, pad) in pads.enumerated() {
             pad.handlerQueue = queue
-            pad.playerIndex = GCControllerPlayerIndex(rawValue: index) ?? .indexUnset
+            pad.playerIndex = slotPort[slot].flatMap { GCControllerPlayerIndex(rawValue: $0) } ?? .indexUnset
             if let ext = pad.extendedGamepad {
-                ext.valueChangedHandler = { [weak self] gp, _ in self?.read(extended: gp, port: index) }
+                ext.valueChangedHandler = { [weak self] gp, _ in self?.read(extended: gp, slot: slot) }
             } else if let micro = pad.microGamepad {
-                micro.valueChangedHandler = { [weak self] gp, _ in self?.read(micro: gp, port: index) }
+                micro.valueChangedHandler = { [weak self] gp, _ in self?.read(micro: gp, slot: slot) }
             }
         }
-        let names = pads.prefix(4).map { $0.vendorName ?? "Controller" }
-        onControllersChanged?(Array(names))
+        onControllersChanged?(ids)
+        NotificationCenter.default.post(name: .inputDevicesChanged, object: list)
     }
+
+    /// Stored value: a port 0-3, or -1 for off. Missing means automatic.
+    private static func port(from stored: Int?, fallback: Int) -> Int? {
+        guard let stored else { return fallback }
+        return (0...3).contains(stored) ? stored : nil
+    }
+
+    private static func savedAssignment() -> [String: Int] {
+        UserDefaults.standard.dictionary(forKey: assignmentKey) as? [String: Int] ?? [:]
+    }
+
+    /// Point a device at a player (0-3), or nil to switch it off. Remembered by device name.
+    func assign(_ deviceID: String, to port: Int?) {
+        var saved = Self.savedAssignment()
+        saved[deviceID] = port ?? -1
+        UserDefaults.standard.set(saved, forKey: Self.assignmentKey)
+        releaseAll()
+        rebindControllers()
+    }
+
+    /// Back to keyboard and first pad on player 1, other pads in connect order.
+    func resetAssignments() {
+        UserDefaults.standard.removeObject(forKey: Self.assignmentKey)
+        releaseAll()
+        rebindControllers()
+    }
+
+    var hasCustomAssignments: Bool { !Self.savedAssignment().isEmpty }
 
     private static func axis(_ v: Float) -> Int16 { Int16(max(-32767, min(32767, v * 32767))) }
 
-    private func read(extended gp: GCExtendedGamepad, port: Int) {
+    private func read(extended gp: GCExtendedGamepad, slot: Int) {
         var m: UInt16 = 0
         func set(_ b: RetroButton, _ on: Bool) { if on { m |= 1 << b.rawValue } }
         let stick = gp.leftThumbstick
@@ -209,23 +286,35 @@ final class InputHub: @unchecked Sendable {
         let combo = (m & (1 << RetroButton.select.rawValue)) != 0 && (m & (1 << RetroButton.start.rawValue)) != 0
 
         os_unfair_lock_lock(&lock)
-        let wasMenu = menuLatch[port]
-        menuLatch[port] = home || combo
-        padMask[port] = m; padAnalog[port] = analog
+        let wasMenu = menuLatch[slot]
+        menuLatch[slot] = home || combo
+        let wasIdle = padMask[slot] == 0
+        padMask[slot] = m; padAnalog[slot] = analog
+        let id = slotID[slot]
         os_unfair_lock_unlock(&lock)
+        if wasIdle && m != 0 { announce(id) }
         // Home, or Select+Start, opens the pause menu.
         if (home || combo) && !wasMenu { DispatchQueue.main.async { self.onHotkey?(.menu) } }
     }
 
-    private var menuLatch = [Bool](repeating: false, count: 4)
+    private var menuLatch = [Bool](repeating: false, count: maxPads)
 
-    private func read(micro gp: GCMicroGamepad, port: Int) {
+    private func announce(_ id: String) {
+        DispatchQueue.main.async { NotificationCenter.default.post(name: .inputDeviceActivity, object: id) }
+    }
+
+    private func read(micro gp: GCMicroGamepad, slot: Int) {
         var m: UInt16 = 0
         func set(_ b: RetroButton, _ on: Bool) { if on { m |= 1 << b.rawValue } }
         set(.b, gp.buttonA.isPressed); set(.a, gp.buttonX.isPressed)
         set(.start, gp.buttonMenu.isPressed)
         set(.up, gp.dpad.up.isPressed); set(.down, gp.dpad.down.isPressed)
         set(.left, gp.dpad.left.isPressed); set(.right, gp.dpad.right.isPressed)
-        os_unfair_lock_lock(&lock); padMask[port] = m; os_unfair_lock_unlock(&lock)
+        os_unfair_lock_lock(&lock)
+        let wasIdle = padMask[slot] == 0
+        padMask[slot] = m
+        let id = slotID[slot]
+        os_unfair_lock_unlock(&lock)
+        if wasIdle && m != 0 { announce(id) }
     }
 }

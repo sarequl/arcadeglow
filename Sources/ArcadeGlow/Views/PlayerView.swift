@@ -103,7 +103,7 @@ struct FailureView: View {
 
 // MARK: - Pause menu
 
-enum MenuItem: CaseIterable { case resume, save, load, filter, reset, fullscreen, quit }
+enum MenuItem: CaseIterable { case resume, save, load, filter, speed, reset, fullscreen, quit }
 
 struct PauseMenu: View {
     @Environment(AppModel.self) private var model
@@ -125,7 +125,7 @@ struct PauseMenu: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("PAUSED").font(Theme.mono(11, .bold)).tracking(4).foregroundStyle(sys.color).padding(.bottom, 8)
-                ForEach(MenuItem.allCases, id: \.self) { item in
+                ForEach(session.menuItems, id: \.self) { item in
                     MenuRow(item: item, session: session, focused: keys.focus == item, tint: sys.color) {
                         keys.focus = item; keys.activate(item)
                     }
@@ -180,6 +180,7 @@ struct MenuRow: View {
         case .save: "Save State"
         case .load: "Load State"
         case .filter: "Display"
+        case .speed: "Game Speed"
         case .reset: "Reset Game"
         case .fullscreen: "Toggle Fullscreen"
         case .quit: "Quit to Library"
@@ -192,6 +193,7 @@ struct MenuRow: View {
         case .save: "square.and.arrow.down.fill"
         case .load: "clock.arrow.circlepath"
         case .filter: session.filter.symbol
+        case .speed: "gauge.with.dots.needle.50percent"
         case .reset: "arrow.counterclockwise"
         case .fullscreen: "arrow.up.left.and.arrow.down.right"
         case .quit: "xmark"
@@ -224,6 +226,14 @@ struct MenuRow: View {
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).opacity(0.5)
             }
             .onTapGesture { cycleFilter(session) }
+        case .speed:
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left").font(.system(size: 9, weight: .bold)).opacity(0.5)
+                    .onTapGesture { session.stepPhoneFPS(by: -1) }
+                Text(EmulatorSession.phoneFPSLabel(session.phoneFPS ?? "")).font(Theme.mono(11, .bold)).frame(minWidth: 72)
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).opacity(0.5)
+                    .onTapGesture { session.stepPhoneFPS(by: 1) }
+            }
         default: EmptyView()
         }
     }
@@ -300,7 +310,7 @@ final class KeyCapture {
     }
 
     private func menuKey(_ code: UInt16) -> Bool {
-        let items = MenuItem.allCases
+        let items = session?.menuItems ?? MenuItem.allCases
         let i = items.firstIndex(of: focus)!
         switch code {
         case 126: focus = items[(i - 1 + items.count) % items.count]
@@ -322,6 +332,7 @@ final class KeyCapture {
         switch focus {
         case .save, .load: session.selectedSlot = (session.selectedSlot - 1 + step + 4) % 4 + 1
         case .filter: cycleFilter(session, by: step)
+        case .speed: session.stepPhoneFPS(by: step)
         default: break
         }
     }
@@ -333,6 +344,7 @@ final class KeyCapture {
         case .save: session.saveState()
         case .load: session.loadState(); session.isPaused = false
         case .filter: cycleFilter(session)
+        case .speed: session.stepPhoneFPS(by: 1)
         case .reset: session.reset(); session.isPaused = false
         case .fullscreen: NSApp.keyWindow?.toggleFullScreen(nil)
         case .quit: model?.quitGame()
@@ -348,7 +360,7 @@ final class KeyCapture {
         let pressed = mask & ~lastPad
         lastPad = mask
         func hit(_ b: RetroButton) -> Bool { pressed & (1 << b.rawValue) != 0 }
-        let items = MenuItem.allCases
+        let items = session.menuItems
         let i = items.firstIndex(of: focus)!
         if hit(.up) { focus = items[(i - 1 + items.count) % items.count] }
         if hit(.down) { focus = items[(i + 1) % items.count] }

@@ -42,6 +42,9 @@ private let cbAudioBatch: @convention(c) (UnsafePointer<Int16>?, Int) -> Int = {
 private let cbInputPoll: @convention(c) () -> Void = {
     activeCore?.input = InputHub.shared.snapshot()
 }
+/// retro_rumble_interface.set_rumble_state(port, effect, strength).
+private let cbSetRumble: @convention(c) (UInt32, UInt32, UInt16) -> Bool = { _, _, _ in true }
+
 private let cbInputState: @convention(c) (UInt32, UInt32, UInt32, UInt32) -> Int16 = { port, device, index, id in
     guard let core = activeCore, port < 4 else { return 0 }
     let p = Int(port)
@@ -108,7 +111,22 @@ final class LibretroCore {
     /// Core options (legacy SET_VARIABLES style): key -> chosen value.
     private(set) var options: [CoreOption] = []
     private var optionValues: [String: String] = [:]
-    var optionOverrides: [String: String] = [:]
+    var optionOverrides: [String: String] = LibretroCore.defaultOverrides
+    /// Answered by GET_VARIABLE_UPDATE so the core re-reads its options.
+    private var optionsChanged = false
+
+    /// Change a core option mid-game. Call on the emulation thread.
+    func setOption(_ key: String, _ value: String) {
+        optionOverrides[key] = value
+        optionsChanged = true
+    }
+
+    /// Where a core's own default is a poor fit for ArcadeGlow.
+    static let defaultOverrides: [String: String] = [
+        // FreeJ2ME tints the whole screen green (Nokia 3410 backlight) whenever a game
+        // turns the backlight on, which ruins every colour game.
+        "freej2me_backlightcolor": "Disabled",
+    ]
     private var cStrings: [UnsafeMutablePointer<CChar>] = []
     private var stringCache: [String: UnsafeMutablePointer<CChar>] = [:]
 
@@ -378,12 +396,19 @@ final class LibretroCore {
             }
             return true
         case 17: // GET_VARIABLE_UPDATE
-            data?.storeBytes(of: false, as: Bool.self); return true
+            data?.storeBytes(of: optionsChanged, as: Bool.self)
+            optionsChanged = false
+            return true
         case 18: return true // SET_SUPPORT_NO_GAME
         case 19: // GET_LIBRETRO_PATH
             data?.storeBytes(of: UnsafePointer(cString(corePath.path)), as: UnsafePointer<CChar>?.self); return true
         case 21: // SET_FRAME_TIME_CALLBACK
             frameTimeCallback = data?.assumingMemoryBound(to: retro_frame_time_callback.self).pointee; return true
+        case 23: // GET_RUMBLE_INTERFACE
+            // A no-op for now. Some cores (FreeJ2ME-Plus) call it every frame without
+            // checking it exists, so answering "unsupported" crashes them.
+            data?.storeBytes(of: cbSetRumble, as: (@convention(c) (UInt32, UInt32, UInt16) -> Bool).self)
+            return true
         case 27: // GET_LOG_INTERFACE
             data?.assumingMemoryBound(to: retro_log_callback.self).pointee.log = arcadeglow_log_function(); return true
         case 32: // SET_SYSTEM_AV_INFO

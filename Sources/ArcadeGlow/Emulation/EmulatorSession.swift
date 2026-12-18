@@ -42,6 +42,21 @@ final class EmulatorSession {
     private(set) var toast: String?
     private(set) var slots: [SaveSlot] = []
     var selectedSlot = 1
+    /// Java phone games only: FreeJ2ME's frame cap, which sets how fast most of them run.
+    private(set) var phoneFPS: String?
+    static let phoneFPSChoices = ["10", "15", "20", "25", "30", "40", "50", "60", "Auto"]
+    /// Java games get a speed row, and lose save states: FreeJ2ME runs each game in a separate
+    /// Java process it can't snapshot. The game's own saves still work.
+    var menuItems: [MenuItem] {
+        let phone = phoneFPS != nil
+        return MenuItem.allCases.filter { item in
+            switch item {
+            case .speed: phone
+            case .save, .load: !phone
+            default: true
+            }
+        }
+    }
 
     private let runner = EmuRunner()
     private let started = Date()
@@ -53,6 +68,10 @@ final class EmulatorSession {
         self.coreName = coreName
         let key = "filter.\(game.systemID)"
         filter = (UserDefaults.standard.object(forKey: key) as? Int).flatMap(DisplayFilter.init) ?? .preferred(for: game.system)
+        if game.systemID == "j2me" {
+            // Phones of the era drew 15-30 frames a second, and many games advance one step per frame.
+            phoneFPS = UserDefaults.standard.string(forKey: "j2meFPS.\(game.id)") ?? "30"
+        }
     }
 
     var playedSeconds: Double { Date().timeIntervalSince(started) }
@@ -60,6 +79,7 @@ final class EmulatorSession {
     func start(corePath: URL) {
         let game = self.game
         let coreName = self.coreName
+        let startOptions = phoneFPS.map { ["freej2me_fps": $0] } ?? [:]
         InputHub.shared.phoneMode = game.systemID == "j2me"
         let saveDir = Paths.saves.appendingPathComponent(game.systemID, isDirectory: true).ensured()
         let srm = saveDir.appendingPathComponent(game.baseName + ".srm")
@@ -70,6 +90,7 @@ final class EmulatorSession {
         runner.start(
             make: {
                 let core = try LibretroCore(path: corePath, systemDirectory: Paths.system, saveDirectory: saveDir, frameBuffer: fb)
+                core.optionOverrides.merge(startOptions) { _, new in new }
                 let content = game.isDemo ? nil : try ContentPreparer.prepare(game, coreName: coreName)
                 try core.loadGame(at: content)
                 if let data = try? Data(contentsOf: srm) { core.writeSaveRAM(data) }
@@ -102,6 +123,18 @@ final class EmulatorSession {
         UserDefaults.standard.set(f.rawValue, forKey: "filter.\(game.systemID)")
     }
 
+    func stepPhoneFPS(by step: Int) {
+        guard let current = phoneFPS else { return }
+        let all = Self.phoneFPSChoices
+        let i = ((all.firstIndex(of: current) ?? 4) + step + all.count) % all.count
+        let value = all[i]
+        phoneFPS = value
+        UserDefaults.standard.set(value, forKey: "j2meFPS.\(game.id)")
+        runner.enqueue { $0.setOption("freej2me_fps", value) }
+    }
+
+    static func phoneFPSLabel(_ v: String) -> String { v == "Auto" ? "MAX" : "\(v) FPS" }
+
     func reset() {
         runner.enqueue { $0.reset() }
         show("Reset")
@@ -117,9 +150,10 @@ final class EmulatorSession {
     func saveState(slot: Int? = nil) {
         let slot = slot ?? selectedSlot
         let url = stateURL(slot)
+        let phone = phoneFPS != nil
         runner.enqueue { [weak self] core in
             guard let data = core.serializeState() else {
-                Task { @MainActor in self?.show("This core can't save states") }
+                Task { @MainActor in self?.show(phone ? "Phone games save from their own menu" : "This core can't save states") }
                 return
             }
             try? data.write(to: url, options: .atomic)
@@ -132,6 +166,7 @@ final class EmulatorSession {
 
     func loadState(slot: Int? = nil) {
         let slot = slot ?? selectedSlot
+        if phoneFPS != nil { show("Phone games save from their own menu"); return }
         guard let data = try? Data(contentsOf: stateURL(slot)) else { show("Slot \(slot) is empty"); return }
         runner.enqueue { [weak self] core in
             let ok = core.unserializeState(data)

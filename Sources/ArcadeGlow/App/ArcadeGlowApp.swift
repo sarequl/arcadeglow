@@ -6,6 +6,9 @@ struct ArcadeGlowApp: App {
     @State private var model: AppModel
 
     init() {
+        // The Java phone core runs games in a child `java` process; without this
+        // macOS gives it its own Dock icon and menu bar.
+        setenv("JAVA_TOOL_OPTIONS", "-Dapple.awt.UIElement=true", 0)
         LegacyMigration.migrateDefaults()
         _model = State(initialValue: AppModel())
     }

@@ -70,7 +70,8 @@ private struct ControlsSettings: View {
 
     var body: some View {
         Form {
-            Section {
+            PlayersSection()
+            Section("Keyboard") {
                 Text("Click a key to change it, then press the new key. Esc cancels.")
                     .font(.caption).foregroundStyle(.secondary)
                 if let note = bindings.note {
@@ -147,5 +148,100 @@ private struct KeyField: View {
         if recording { return "Press a key…" }
         let keys = bindings.keys(for: action)
         return keys.isEmpty ? "None" : keys.map(KeyNames.name).joined(separator: "  ·  ")
+    }
+}
+
+/// Live list of input devices for the Players section.
+@MainActor @Observable
+private final class PlayersModel {
+    var devices = InputHub.shared.devices
+    /// Device that last pressed a button, to tell identical pads apart.
+    var active: String?
+    var custom = InputHub.shared.hasCustomAssignments
+    @ObservationIgnored private var tokens: [NSObjectProtocol] = []
+    @ObservationIgnored private var clearTask: Task<Void, Never>?
+
+    init() {
+        let center = NotificationCenter.default
+        tokens.append(center.addObserver(forName: .inputDevicesChanged, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                self?.devices = note.object as? [InputDevice] ?? []
+                self?.custom = InputHub.shared.hasCustomAssignments
+            }
+        })
+        tokens.append(center.addObserver(forName: .inputDeviceActivity, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated { self?.flash(note.object as? String) }
+        })
+    }
+
+    deinit { tokens.forEach(NotificationCenter.default.removeObserver) }
+
+    private func flash(_ id: String?) {
+        active = id
+        clearTask?.cancel()
+        clearTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.2))
+            if !Task.isCancelled { self?.active = nil }
+        }
+    }
+}
+
+private struct PlayersSection: View {
+    @State private var players = PlayersModel()
+
+    var body: some View {
+        Section {
+            ForEach(players.devices) { device in
+                DeviceRow(device: device, lit: players.active == device.id)
+            }
+            if players.devices.count == 1 {
+                Text("Connect a controller and it shows up here. Two devices on the same player both control it.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Press a button on a controller to see which row it is. Two devices on the same player both control it.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        } header: {
+            HStack {
+                Text("Players")
+                Spacer()
+                if players.custom {
+                    Button("Automatic") { InputHub.shared.resetAssignments() }
+                        .buttonStyle(.borderless).font(.caption)
+                }
+            }
+        }
+    }
+}
+
+private struct DeviceRow: View {
+    let device: InputDevice
+    let lit: Bool
+
+    private var selection: Binding<Int> {
+        Binding(get: { device.port ?? -1 },
+                set: { InputHub.shared.assign(device.id, to: $0 < 0 ? nil : $0) })
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: device.isKeyboard ? "keyboard" : "gamecontroller.fill")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(lit ? Theme.cyan : (device.port == nil ? Theme.dim : .primary))
+                .shadow(color: lit ? Theme.cyan.opacity(0.9) : .clear, radius: 6)
+                .frame(width: 22)
+            Text(device.name)
+                .lineLimit(1).truncationMode(.middle)
+                .foregroundStyle(device.port == nil ? .secondary : .primary)
+            Spacer(minLength: 12)
+            Picker("Player", selection: selection) {
+                ForEach(0..<4) { Text("P\($0 + 1)").tag($0) }
+                Text("Off").tag(-1)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+        }
+        .animation(.easeOut(duration: 0.15), value: lit)
     }
 }
