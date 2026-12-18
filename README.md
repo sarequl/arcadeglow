@@ -4,8 +4,10 @@ A native macOS app for playing retro games. It runs libretro cores (the same emu
 
 Open it, pick a free game, click **Get**, and you're playing a few seconds later. Already have ROM files? Add their folder and they get box art and the same one-click play.
 
-![Pause menu](docs/pause-menu.jpg)
-![CRT filter](docs/crt.jpg)
+![The Free Games catalog](docs/free-games.png)
+
+![Pause menu](docs/pause-menu.png)
+![CRT filter](docs/crt.png)
 
 ## What it does
 
@@ -42,7 +44,9 @@ For quick iteration, `swift run` works too. The demo core is picked up from `.bu
 
 ## Controls
 
-| RetroPad | Keyboard |
+Every keyboard key below can be changed in **Settings → Controls**: click a binding, press the new key. A key you reuse moves from its old action, and **Restore Defaults** puts everything back.
+
+| RetroPad | Default key |
 |---|---|
 | D-Pad and left stick | Arrow keys |
 | Right stick (N64 C-buttons) | I J K L |
@@ -54,6 +58,8 @@ For quick iteration, `swift run` works too. The demo core is picked up from `.bu
 | Pause menu | Esc (Home or Select+Start on a gamepad) |
 | Fast-forward | Hold Tab |
 | Save / load state | F2 / F4 |
+
+Gamepads work with no setup. Face buttons follow Nintendo positions by default (the bottom button is B); turn on **Match printed button labels** in the same pane if you'd rather Xbox A act as A.
 
 Java phone games use a phone layout instead: arrows or 2/4/6/8 move, Z, Space or Return is fire/OK, Q and W are the left and right soft keys, the number row (or numpad) is the keypad, and A/S are `*` and `#`.
 

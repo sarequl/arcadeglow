@@ -40,13 +40,25 @@ final class InputHub: @unchecked Sendable {
     var onHotkey: ((Hotkey) -> Void)?
     var onControllersChanged: (([String]) -> Void)?
 
-    /// macOS virtual key code -> RetroPad button. Defaults mirror RetroArch's.
-    var keymap: [UInt16: RetroButton] = [
-        126: .up, 125: .down, 123: .left, 124: .right,
-        6: .b, 7: .a, 0: .y, 1: .x,   // Z X A S
-        12: .l, 13: .r, 14: .l2, 15: .r2, // Q W E R
-        36: .start, 76: .start, 51: .select, 60: .select, 56: .select,
-    ]
+    /// macOS virtual key code -> action, built from the user's bindings.
+    private var codeMap: [UInt16: InputAction] = [:]
+    /// Gamepad face buttons follow their printed labels (Xbox A = RetroPad A) instead of positions.
+    var swapFaceButtons: Bool {
+        get { os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }; return swapFace }
+        set { os_unfair_lock_lock(&lock); swapFace = newValue; os_unfair_lock_unlock(&lock) }
+    }
+    private var swapFace = false
+    /// Set while Settings is recording a key, so a running game doesn't also see it.
+    var captureSuspended = false
+
+    func action(for code: UInt16) -> InputAction? { codeMap[code] }
+
+    func apply(_ bindings: KeyBindingMap) {
+        var map: [UInt16: InputAction] = [:]
+        for action in InputAction.allCases { for code in bindings[action] ?? [] { map[code] = action } }
+        codeMap = map
+        releaseAll()
+    }
 
     /// Java phone games: number keys act as the keypad and arrows stay a plain
     /// d-pad (FreeJ2ME reads the left stick as 2/4/6/8, which would double every press).
@@ -67,6 +79,8 @@ final class InputHub: @unchecked Sendable {
     ]
 
     private init() {
+        apply(KeyBindingStore.load())
+        swapFace = UserDefaults.standard.bool(forKey: KeyBindingStore.swapKey)
         GCController.shouldMonitorBackgroundEvents = true
         NotificationCenter.default.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] _ in self?.rebindControllers() }
         NotificationCenter.default.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] _ in self?.rebindControllers() }
@@ -107,21 +121,28 @@ final class InputHub: @unchecked Sendable {
 
     /// Returns true when the event was consumed.
     func handleKey(code: UInt16, down: Bool, isRepeat: Bool) -> Bool {
-        switch code {
-        case 53 where down && !isRepeat: onHotkey?(.menu); return true      // Esc
-        case 120 where down && !isRepeat: onHotkey?(.saveState); return true // F2
-        case 118 where down && !isRepeat: onHotkey?(.loadState); return true // F4
-        case 48: if !isRepeat { onHotkey?(.fastForward(down)) }; return true  // Tab
+        let action = codeMap[code]
+        switch action {
+        case .menu: if down && !isRepeat { onHotkey?(.menu) }; return true
+        case .saveState: if down && !isRepeat { onHotkey?(.saveState) }; return true
+        case .loadState: if down && !isRepeat { onHotkey?(.loadState) }; return true
+        case .fastForward: if !isRepeat { onHotkey?(.fastForward(down)) }; return true
         default: break
         }
-        let stickBits: [UInt16: UInt8] = [34: 1, 40: 2, 38: 4, 37: 8] // I up, K down, J left, L right
-        if !phoneMode, let b = stickBits[code] {
+        let button: RetroButton
+        if phoneMode {
+            guard let b = Self.phoneKeymap[code] else { return false }
+            button = b
+        } else if let bit = action?.stickBit {
             os_unfair_lock_lock(&lock)
-            if down { keyboardRightStick |= b } else { keyboardRightStick &= ~b }
+            if down { keyboardRightStick |= bit } else { keyboardRightStick &= ~bit }
             os_unfair_lock_unlock(&lock)
             return true
+        } else if let b = action?.button {
+            button = b
+        } else {
+            return false
         }
-        guard let button = (phoneMode ? Self.phoneKeymap : keymap)[code] else { return false }
         os_unfair_lock_lock(&lock)
         if down { keyboardMask |= 1 << button.rawValue } else { keyboardMask &= ~(1 << button.rawValue) }
         os_unfair_lock_unlock(&lock)
@@ -133,6 +154,8 @@ final class InputHub: @unchecked Sendable {
         let down: Bool
         switch code {
         case 56, 60: down = flags.contains(.shift)
+        case 59, 62: down = flags.contains(.control)
+        case 58, 61: down = flags.contains(.option)
         default: return false
         }
         return handleKey(code: code, down: down, isRepeat: false)
@@ -165,8 +188,13 @@ final class InputHub: @unchecked Sendable {
         func set(_ b: RetroButton, _ on: Bool) { if on { m |= 1 << b.rawValue } }
         let stick = gp.leftThumbstick
         // Nintendo-style RetroPad: B is the bottom face button.
-        set(.b, gp.buttonA.isPressed); set(.a, gp.buttonB.isPressed)
-        set(.y, gp.buttonX.isPressed); set(.x, gp.buttonY.isPressed)
+        if swapFaceButtons {
+            set(.a, gp.buttonA.isPressed); set(.b, gp.buttonB.isPressed)
+            set(.x, gp.buttonX.isPressed); set(.y, gp.buttonY.isPressed)
+        } else {
+            set(.b, gp.buttonA.isPressed); set(.a, gp.buttonB.isPressed)
+            set(.y, gp.buttonX.isPressed); set(.x, gp.buttonY.isPressed)
+        }
         set(.l, gp.leftShoulder.isPressed); set(.r, gp.rightShoulder.isPressed)
         set(.l2, gp.leftTrigger.isPressed); set(.r2, gp.rightTrigger.isPressed)
         set(.l3, gp.leftThumbstickButton?.isPressed ?? false); set(.r3, gp.rightThumbstickButton?.isPressed ?? false)

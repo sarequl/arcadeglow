@@ -7,7 +7,7 @@ struct SettingsView: View {
             DisplaySettings().tabItem { Label("Display", systemImage: "tv") }
             ControlsSettings().tabItem { Label("Controls", systemImage: "gamecontroller") }
         }
-        .frame(width: 520, height: 420)
+        .frame(width: 540, height: 520)
     }
 }
 
@@ -66,25 +66,86 @@ private struct DisplaySettings: View {
 }
 
 private struct ControlsSettings: View {
-    private let rows: [(String, String)] = [
-        ("D-Pad / left stick", "Arrow keys"), ("Right stick (N64 C-buttons)", "I J K L"), ("B / A", "Z / X"), ("Y / X", "A / S"),
-        ("L / R", "Q / W"), ("L2 / R2", "E / R"), ("Start", "Return"), ("Select", "Shift or Delete"),
-        ("Pause menu", "Esc  ·  Home or Select+Start on a gamepad"), ("Fast-forward", "Hold Tab"),
-        ("Save / Load state", "F2 / F4"), ("Fullscreen", "Double-click the game, or ⌃⌘F"),
-    ]
+    @State private var bindings = KeyBindings.shared
 
     var body: some View {
         Form {
-            Section("Keyboard") {
-                ForEach(rows, id: \.0) { row in
-                    LabeledContent(row.0) { Text(row.1).font(Theme.mono(12)).foregroundStyle(.secondary) }
+            Section {
+                Text("Click a key to change it, then press the new key. Esc cancels.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if let note = bindings.note {
+                    Label(note, systemImage: "arrow.left.arrow.right").font(.caption).foregroundStyle(Theme.cyan)
+                }
+            }
+            ForEach(InputAction.Group.allCases, id: \.self) { group in
+                Section(group.rawValue) {
+                    ForEach(InputAction.allCases.filter { $0.group == group }, id: \.self) { action in
+                        LabeledContent(action.label) { KeyField(action: action, bindings: bindings) }
+                    }
                 }
             }
             Section("Gamepads") {
-                Text("Any controller macOS recognizes (Xbox, PlayStation, Switch Pro, 8BitDo, MFi) works with no setup. Up to four players; the face buttons use Nintendo-style positions.")
+                Toggle("Match printed button labels (Xbox A acts as A)", isOn: $bindings.swapFaceButtons)
+                Text("Off: buttons follow Nintendo positions, so the bottom button is B. Any controller macOS recognizes works with no setup, up to four players. Home or Select+Start opens the pause menu.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                LabeledContent("Fullscreen") { Text("Double-click the game or ⌃⌘F").font(.caption).foregroundStyle(.secondary) }
+                LabeledContent("Java phone games") { Text("Fixed phone keypad layout").font(.caption).foregroundStyle(.secondary) }
+                HStack {
+                    Spacer()
+                    Button("Restore Defaults") { bindings.restoreDefaults() }.disabled(bindings.isDefault)
+                }
             }
         }
         .formStyle(.grouped)
+        .onDisappear { bindings.stopRecording() }
+    }
+}
+
+/// One binding slot: shows the bound keys, or listens for a new one.
+private struct KeyField: View {
+    let action: InputAction
+    let bindings: KeyBindings
+    @State private var hovering = false
+
+    private var recording: Bool { bindings.recording == action }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if recording && !bindings.keys(for: action).isEmpty {
+                Button("Clear") { bindings.clear(action) }
+                    .buttonStyle(.borderless).font(.caption).foregroundStyle(.secondary)
+            }
+            Button {
+                if recording { bindings.stopRecording() } else { bindings.startRecording(action) }
+            } label: {
+                Text(title)
+                    .font(Theme.mono(12, recording ? .semibold : .medium))
+                    .foregroundStyle(recording ? Theme.rose : (bindings.keys(for: action).isEmpty ? Theme.dim : .primary))
+                    .lineLimit(1)
+                    .padding(.horizontal, 10)
+                    .frame(minWidth: 96, minHeight: 24)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(recording ? Theme.rose.opacity(0.14) : Color.primary.opacity(hovering ? 0.1 : 0.05))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .strokeBorder(recording ? Theme.rose.opacity(0.8) : Color.primary.opacity(0.12), lineWidth: recording ? 1 : 0.5)
+                    )
+                    .shadow(color: recording ? Theme.rose.opacity(0.45) : .clear, radius: 6)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.12), value: recording)
+        }
+    }
+
+    private var title: String {
+        if recording { return "Press a key…" }
+        let keys = bindings.keys(for: action)
+        return keys.isEmpty ? "None" : keys.map(KeyNames.name).joined(separator: "  ·  ")
     }
 }

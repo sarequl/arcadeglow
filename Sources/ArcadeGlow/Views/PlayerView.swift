@@ -251,7 +251,7 @@ final class KeyCapture {
         self.model = model
         InputHub.shared.onHotkey = { [weak self] key in self?.hotkey(key) }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
-            guard let self, NSApp.keyWindow?.isKind(of: NSPanel.self) != true else { return event }
+            guard let self, NSApp.keyWindow?.isKind(of: NSPanel.self) != true, !InputHub.shared.captureSuspended else { return event }
             return self.handle(event) ? nil : event
         }
         padTimer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] _ in
@@ -309,7 +309,10 @@ final class KeyCapture {
         case 124: adjust(1)
         case 36, 76, 49, 7: activate(focus)                    // return, enter, space, X
         case 53, 6: session?.isPaused = false                 // esc, Z
-        default: return false
+        default:
+            // Whatever key the player bound to the pause menu also closes it.
+            guard InputHub.shared.action(for: code) == .menu else { return false }
+            session?.isPaused = false
         }
         return true
     }
