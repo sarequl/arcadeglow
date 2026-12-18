@@ -21,10 +21,15 @@ struct ArtworkView: View {
                 }
             }
             .clipped()
-            .task(id: game.id) {
-            let img = await ArtworkStore.shared.image(for: game)
-            withAnimation(.easeOut(duration: 0.25)) { image = img }
-        }
+            .task(id: game.id) { await load() }
+            .onReceive(NotificationCenter.default.publisher(for: .artworkChanged)) { note in
+                if note.object as? String == game.id { Task { await load() } }
+            }
+    }
+
+    private func load() async {
+        let img = await ArtworkStore.shared.image(for: game)
+        withAnimation(.easeOut(duration: 0.25)) { image = img }
     }
 }
 

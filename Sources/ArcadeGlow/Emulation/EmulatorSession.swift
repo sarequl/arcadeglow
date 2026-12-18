@@ -61,6 +61,7 @@ final class EmulatorSession {
     private let runner = EmuRunner()
     private let started = Date()
     private var toastTask: Task<Void, Never>?
+    private var coverTask: Task<Void, Never>?
     var frameBuffer: FrameBuffer { runner.frameBuffer }
 
     init(game: Game, coreName: String) {
@@ -105,6 +106,7 @@ final class EmulatorSession {
                         self.coreLabel = info.label
                         self.aspect = info.aspect
                         self.phase = .running
+                        self.captureCoverIfMissing()
                         self.refreshSlots()
                     case .failure(let error):
                         self.phase = .failed(error.localizedDescription)
@@ -115,6 +117,7 @@ final class EmulatorSession {
     }
 
     func stop() {
+        coverTask?.cancel()
         runner.stop()
     }
 
@@ -180,6 +183,45 @@ final class EmulatorSession {
             let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
             return SaveSlot(index: i, date: date, thumbnail: NSImage(contentsOf: url.appendingPathExtension("png")))
         }
+    }
+
+    /// Games with no box art (phone games, unmatched ROMs) get a cover from their own
+    /// screen: the first non-blank frame after ~12 s of play, usually the title screen.
+    private func captureCoverIfMissing() {
+        let game = self.game
+        guard !game.isDemo else { return }
+        let target = ArtworkStore.snapshotURL(for: game)
+        guard !FileManager.default.fileExists(atPath: target.path) else { return }
+        coverTask = Task { [weak self] in
+            // A phone game's icon is only a stand-in, so those always get a capture.
+            if game.systemID != "j2me", await ArtworkStore.shared.image(for: game) != nil { return }
+            var played = 0
+            while played < 60 {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, !Task.isCancelled, self.phase == .running else { return }
+                if self.isPaused { continue }
+                played += 1
+                guard played >= 12, let shot = self.frameBuffer.snapshot(), Self.hasContent(shot.pixels),
+                      let data = Self.png(shot) else { continue }
+                try? data.write(to: target, options: .atomic)
+                await ArtworkStore.shared.forget(game)
+                NotificationCenter.default.post(name: .artworkChanged, object: game.id)
+                return
+            }
+        }
+    }
+
+    /// Rejects black or near-uniform frames (loading screens, fades).
+    nonisolated private static func hasContent(_ pixels: [UInt32]) -> Bool {
+        guard !pixels.isEmpty else { return false }
+        var sum = 0.0, sumSq = 0.0, n = 0.0
+        for i in stride(from: 0, to: pixels.count, by: 37) {
+            let p = pixels[i]
+            let l = 0.3 * Double((p >> 16) & 0xFF) + 0.59 * Double((p >> 8) & 0xFF) + 0.11 * Double(p & 0xFF)
+            sum += l; sumSq += l * l; n += 1
+        }
+        let mean = sum / n
+        return mean > 18 && (sumSq / n - mean * mean).squareRoot() > 20
     }
 
     nonisolated private static func png(_ shot: (pixels: [UInt32], width: Int, height: Int)) -> Data? {

@@ -12,6 +12,17 @@ actor ArtworkStore {
         UserDefaults.standard.object(forKey: "fetchArtwork") as? Bool ?? true
     }
 
+    /// Drop cached results so the next lookup sees a new cover.
+    func forget(_ game: Game) {
+        memory.removeObject(forKey: game.id as NSString)
+        misses.remove(game.id)
+    }
+
+    static func snapshotURL(for game: Game) -> URL {
+        let name = "snap-\(game.systemID)-\(game.baseName).png".replacingOccurrences(of: "/", with: "_")
+        return Paths.artworkCache.appendingPathComponent(name)
+    }
+
     func image(for game: Game) async -> NSImage? {
         let key = game.id
         if let img = memory.object(forKey: key as NSString) { return img }
@@ -54,14 +65,21 @@ actor ArtworkStore {
     private static func resolve(_ game: Game) async -> NSImage? {
         if let local = game.localArt, let img = NSImage(contentsOf: local) { return img }
         if let entry = Catalog.entry(for: game.url) { return await ArtworkStore.shared.image(for: entry) }
-        guard !game.isDemo, !game.system.thumbnailDB.isEmpty else { return nil }
+        guard !game.isDemo else { return nil }
+        // Fallbacks, best first: a captured title screen, then a phone game's own icon.
+        func fallback() -> NSImage? {
+            if let snap = NSImage(contentsOf: snapshotURL(for: game)) { return snap }
+            if game.systemID == "j2me" { return JarIcon.cover(for: game) }
+            return nil
+        }
+        guard !game.system.thumbnailDB.isEmpty else { return fallback() }
 
         let cacheName = "\(game.systemID)-\(game.baseName).png".replacingOccurrences(of: "/", with: "_")
         let cached = Paths.artworkCache.appendingPathComponent(cacheName)
         let miss = cached.appendingPathExtension("miss2")
         if let img = NSImage(contentsOf: cached) { return img }
-        if FileManager.default.fileExists(atPath: miss.path) { return nil }
-        guard remoteEnabled else { return nil }
+        if FileManager.default.fileExists(atPath: miss.path) { return fallback() }
+        guard remoteEnabled else { return fallback() }
 
         do {
             // 1. The exact name (clean No-Intro names, or the ROM inside a zip).
@@ -81,9 +99,9 @@ actor ArtworkStore {
                 }
                 FileManager.default.createFile(atPath: miss.path, contents: nil)
             }
-            return nil
+            return fallback()
         } catch {
-            return nil // offline: try again next launch
+            return fallback() // offline: try the network again next launch
         }
     }
 
